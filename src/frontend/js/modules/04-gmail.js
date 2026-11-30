@@ -23,6 +23,11 @@
       subject: 'Application for {{role}}',
       body: 'Hi {{contact}},\n\nI wanted to follow up on my application for the **{{role}}** role, which I submitted on {{applicationDate}}{{applicationPlatform}}. I would welcome any updates regarding my application status or the next steps in the application process.\n\nThank you for your time and consideration.\n\nBest regards,\n{{senderName}}\n{{senderEmail}}'
     },
+    'subscription-expiry-reminder': {
+      name: 'Subscription expiry reminder',
+      subject: '{{subscriptionName}} expires {{expiryTiming}}',
+      body: 'Hi {{senderName}},\n\nThis is your subscription reminder: {{subscriptionName}} expires {{expiryTiming}} ({{expiryDate}}).\n{{subscriptionAccountLine}}\n\nYou can review or update this subscription in Jeff VA.\n\nJeff VA'
+    },
     'proceed-application': {
       name: 'Proceed application',
       subject: 'Application for {{role}}',
@@ -265,9 +270,12 @@
   }
 
   function documentTemplateExample(platform = 'Direct client') {
+    const expiryDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
     return {
       application: { clientName: 'Acme Studio', contact: 'Jordan Lee', role: 'Social Media Management Services', appliedDate: '2026-10-21', platform },
-      details: { duration: '3 months', invoiceNumber: 'INV-2026-104', billingPeriod: 'September 2026', issueDate: '2026-09-24', dueDate: '2026-10-08' }
+      details: { duration: '3 months', invoiceNumber: 'INV-2026-104', billingPeriod: 'September 2026', issueDate: '2026-09-24', dueDate: '2026-10-08',
+        subscriptionName: 'ChatGPT Plus', subscriptionAccountLine: `Account: ${currentUser?.email || 'almocerajeffreys@gmail.com'}`,
+        expiryTiming: 'in 3 days', expiryDate: new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${expiryDate}T12:00:00Z`)) }
     };
   }
 
@@ -275,7 +283,7 @@
     const template = DOCUMENT_TEMPLATE_DEFINITIONS[templateType] || DOCUMENT_TEMPLATE_DEFINITIONS['contract-signing'];
     const example = documentTemplateExample(platform);
     const rendered = buildDocumentEmailTemplate(templateType, example.application, example.details);
-    const recipient = 'almocerajeffreys@gmail.com';
+    const recipient = String(currentUser?.email || 'almocerajeffreys@gmail.com').trim();
     const rawMessage = buildRawEmailMessage({
       to: recipient,
       subject: rendered.subject,
@@ -312,6 +320,10 @@
     const billingPeriod = additional.billingPeriod || 'this period';
     const issueDate = additional.issueDate || new Date().toISOString().slice(0, 10);
     const dueDate = additional.dueDate || new Date().toISOString().slice(0, 10);
+    const subscriptionName = additional.subscriptionName || 'ChatGPT Plus';
+    const subscriptionAccountLine = additional.subscriptionAccountLine ?? `Account: ${senderEmail || 'almocerajeffreys@gmail.com'}`;
+    const expiryTiming = additional.expiryTiming || 'in 3 days';
+    const expiryDate = additional.expiryDate || new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(Date.now() + 3 * 86400000));
     const subject = (additional.subject || template.subject)
       .replace(/{{senderName}}/g, () => senderName)
       .replace(/{{senderEmail}}/g, () => senderEmail)
@@ -328,6 +340,11 @@
       .replace(/{{billingPeriod}}/g, billingPeriod)
       .replace(/{{issueDate}}/g, issueDate)
       .replace(/{{dueDate}}/g, dueDate);
+    const fullSubject = subject
+      .replace(/{{subscriptionName}}/g, () => subscriptionName)
+      .replace(/{{subscriptionAccountLine}}/g, () => subscriptionAccountLine)
+      .replace(/{{expiryTiming}}/g, () => expiryTiming)
+      .replace(/{{expiryDate}}/g, () => expiryDate);
     const body = (additional.body || template.body)
       .replace(/{{senderName}}/g, () => senderName)
       .replace(/{{senderEmail}}/g, () => senderEmail)
@@ -343,8 +360,12 @@
       .replace(/{{invoiceNumber}}/g, invoiceNumber)
       .replace(/{{billingPeriod}}/g, billingPeriod)
       .replace(/{{issueDate}}/g, issueDate)
-      .replace(/{{dueDate}}/g, dueDate);
-    return { subject, body };
+      .replace(/{{dueDate}}/g, dueDate)
+      .replace(/{{subscriptionName}}/g, () => subscriptionName)
+      .replace(/{{subscriptionAccountLine}}/g, () => subscriptionAccountLine)
+      .replace(/{{expiryTiming}}/g, () => expiryTiming)
+      .replace(/{{expiryDate}}/g, () => expiryDate);
+    return { subject: fullSubject, body };
   }
 
   function renderEmailTemplateOptions(selectedId = '') {

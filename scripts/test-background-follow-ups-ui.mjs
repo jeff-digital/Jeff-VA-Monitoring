@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 class Element {
   children = []; hidden = false; disabled = false; textContent = '';
+  attributes = {};
+  setAttribute(name, value) { this.attributes[name] = value; }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   addEventListener(name, callback) { this[name] = callback; }
@@ -59,4 +61,22 @@ finishOld(Response.json({ configured: true, enabled: true, email: 'owner@example
 await pending;
 assert.ok(!$('#backgroundFollowUpStatus').textContent.includes('owner@example.com'), 'Previous account responses never populate a new account');
 assert.equal($('#backgroundFollowUpHistory').children.length, 0);
+context.data.subscriptions = [{ id: 'canva', expiryDate: '2026-12-01' }];
+let connectionStatus = 'reconnect', reminderSetupAttempts = 0;
+context.fetch = async (_url, options) => {
+  if (options.method === 'POST') {
+    reminderSetupAttempts++;
+    assert.deepEqual(JSON.parse(options.body), { subscriptionExpiryEmailEnabled: true, refreshToken: 'renewed-offline-access' });
+    connectionStatus = 'ready';
+  }
+  return Response.json({ configured: true, enabled: false, subscriptionExpiryEmailEnabled: true, status: connectionStatus, email: 'other@example.com' });
+};
+await vm.runInContext('loadBackgroundFollowUpStatus(true)', context);
+assert.match($('#subscriptionReminderDeliveryStatus').textContent, /paused/);
+assert.equal(reminderSetupAttempts, 0);
+token = 'renewed-offline-access';
+await vm.runInContext('loadBackgroundFollowUpStatus(true)', context);
+assert.equal(reminderSetupAttempts, 1, 'A renewed Google grant restarts subscription alarms even when their preference is already enabled');
+assert.match($('#subscriptionReminderDeliveryStatus').textContent, /On\. Reminders go to other@example.com/);
+assert.equal($('#reconnectBackgroundGmail').hidden, true);
 console.log('PASS background settings: enable, turn off, reconnect, missing server setup, expired sessions, safe labels and in-flight account changes.');

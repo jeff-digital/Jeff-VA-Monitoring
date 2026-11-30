@@ -63,6 +63,7 @@
         break;
       case 'subscriptions':
         renderSubscriptions();
+        void loadBackgroundFollowUpStatus();
         break;
       case 'news':
         if (!newsLoading && (!newsLastLoaded || Date.now() - newsLastLoaded >= 3600000)) loadNews({ reset: true });

@@ -11,6 +11,7 @@ as $$
 declare
   workspace jsonb;
   applications jsonb;
+  subscriptions jsonb;
 begin
   select data into workspace from public.app_state where user_id = p_user_id;
   if workspace is null then return null; end if;
@@ -27,7 +28,16 @@ begin
   where case when p_application_id is not null then item->>'id' = p_application_id
     else item->>'automaticFollowUp' = 'true' and coalesce(item->>'followUpDate', '') <> ''
       and coalesce(item->>'status', '') not in ('Active client', 'Not selected') end;
-  return jsonb_build_object('applications', applications);
+  if p_application_id is null then
+    select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+      'id', item->'id', 'name', item->'name', 'account', item->'account', 'expiryDate', item->'expiryDate',
+      'tracking', item->'tracking', 'completed', item->'completed'
+    ))), '[]'::jsonb) into subscriptions
+    from jsonb_array_elements(coalesce(workspace->'subscriptions', '[]'::jsonb)) as rows(item);
+  else
+    subscriptions := '[]'::jsonb;
+  end if;
+  return jsonb_build_object('applications', applications, 'subscriptions', subscriptions);
 end;
 $$;
 revoke all on function public.background_follow_up_snapshot(uuid, text) from public, anon, authenticated;

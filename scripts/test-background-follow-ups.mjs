@@ -27,7 +27,7 @@ function fixture() {
     return objects.get(name);
   } };
   const app = { id: 'app', clientName: 'Acme', contact: 'Jordan', role: 'VA', platform: 'Direct client', email: 'client@example.com', appliedDate: '2026-10-20', followUpDate: '2026-11-05', automaticFollowUp: true, status: 'Applied', location: 'Philippines' };
-  const state = { applications: [structuredClone(app)], emails: [], alerts: [], unrelated: 'keep me' };
+  const state = { applications: [structuredClone(app)], subscriptions: [], emails: [], alerts: [], unrelated: 'keep me' };
   const control = { sends: 0, receipts: [], gmail: [], mode: 'success', profileEmail: 'owner@example.com', refreshRejected: false, saveFails: false, deleted: false, beforeRead: null, beforeSend: null, reads: 0, scopes: 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send' };
   globalThis.fetch = async (input, options = {}) => {
     const url = String(input);
@@ -44,7 +44,10 @@ function fixture() {
       assert.equal(options.headers.apikey, env.SUPABASE_SERVICE_ROLE_KEY);
       control.reads++;
       if (control.beforeRead) await control.beforeRead(control.reads);
-      return Response.json(control.deleted ? null : { applications: structuredClone(state.applications.filter(item => query.p_application_id ? item.id === query.p_application_id : item.automaticFollowUp && item.followUpDate)) });
+      return Response.json(control.deleted ? null : {
+        applications: structuredClone(state.applications.filter(item => query.p_application_id ? item.id === query.p_application_id : item.automaticFollowUp && item.followUpDate)),
+        subscriptions: query.p_application_id ? [] : structuredClone(state.subscriptions)
+      });
     }
     if (url.endsWith('/rpc/record_background_follow_up')) {
       const receipt = JSON.parse(options.body);
@@ -55,13 +58,19 @@ function fixture() {
       if (current?.followUpDate === receipt.p_scheduled_date) Object.assign(current, { followUpDate: '', automaticFollowUp: false, followUpSentAt: receipt.p_sent_at });
       return Response.json(true);
     }
-    if (url.includes('/messages?')) return Response.json({ messages: control.gmail.map(item => ({ id: item.id })) });
+    if (url.includes('/messages?')) {
+      if (new URL(url).searchParams.get('q')?.startsWith('in:sent rfc822msgid:')) {
+        return control.reminderLookupFails ? Response.json({}, { status: 503 }) : Response.json({ messages: [] });
+      }
+      return Response.json({ messages: control.gmail.map(item => ({ id: item.id })) });
+    }
     if (/\/messages\/[^?]+\?format=full/.test(url)) {
       const id = url.split('/messages/')[1].split('?')[0];
       return Response.json(control.gmail.find(item => item.id === id));
     }
     if (url.endsWith('/messages/send')) {
       control.sends++;
+      control.lastRaw = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString();
       if (control.beforeSend) await control.beforeSend();
       if (control.mode === 'timeout') throw new Error('Lost Gmail response');
       if (control.mode === 'reject') return Response.json({}, { status: 429 });
@@ -229,5 +238,48 @@ try {
     assert.equal(f.control.sends,1);
     assert.equal((await (await f.api()).json()).enabled,false);
   } finally {d1.sqlite.close();}
+  f = fixture();
+  f.state.applications = [];
+  f.state.subscriptions = [
+    { id: 'canva', name: 'Canva Business', account: 'billing@example.com', expiryDate: '2026-12-01' },
+    { id: 'completed', name: 'Completed', expiryDate: '2026-12-01', completed: true },
+    { id: 'cancelled', name: 'Cancelled', expiryDate: '2026-12-01', tracking: 'cancelled' }
+  ];
+  const enableReminders = async () => {
+    const response = await f.api('POST', { subscriptionExpiryEmailEnabled: true, refreshToken: 'private-refresh' });
+    assert.equal(response.status, 200, await response.clone().text());
+  };
+  await enableReminders();
+  const schedule = [
+    ['2026-11-28', 'in 3 days'], ['2026-11-29', 'in 2 days'], ['2026-11-30', 'tomorrow'], ['2026-12-01', 'today']
+  ];
+  for (const [index, [day, timing]] of schedule.entries()) {
+    clock = `${day}T01:00:00Z`;
+    if (timing === 'tomorrow') {
+      f.control.refreshRejected = true;
+      await f.alarm();
+      const paused = await (await f.api()).json();
+      assert.equal(paused.subscriptionExpiryEmailEnabled, true, 'Gmail disconnection retains the reminder preference');
+      assert.equal(paused.status, 'reconnect');
+      f.control.refreshRejected = false;
+      await enableReminders();
+      f.control.reminderLookupFails = true;
+      await f.alarm();
+      assert.equal(f.control.sends, index);
+      assert.equal((await (await f.api()).json()).subscriptionExpiryLastStatus, 'retry');
+      f.control.reminderLookupFails = false;
+    }
+    await f.alarm();
+    await f.alarm();
+    assert.equal(f.control.sends, index + 1, 'Send once per day, including weekends');
+    assert.match(f.control.lastRaw, /^To: owner@example\.com\r?$/m, 'Reminders go to the verified account email');
+    const encodedSubject = f.control.lastRaw.match(/^Subject: =\?UTF-8\?B\?([^?]+)\?=/m)[1];
+    assert.equal(Buffer.from(encodedSubject, 'base64').toString(), `Canva Business expires ${timing}`);
+  }
+  clock = '2026-12-02T01:00:00Z';
+  await f.alarm();
+  assert.equal(f.control.sends, 4, 'The schedule stops after the expiry date');
+  assert.equal((await (await f.api()).json()).enabled, false, 'Subscription reminders do not enable application follow-ups');
   console.log('PASS background follow-ups: logged-out delivery, encrypted credentials, mailbox isolation, sending windows, cancellation, duplicate alarms, ambiguous delivery, retries, receipt recovery, D1 delivery and deleted-account protection.');
+  console.log('PASS subscription reminders: all four days, personal recipient, reconnect, same-day retry and duplicate prevention.');
 } finally { globalThis.fetch = originalFetch; globalThis.Date = NativeDate; }

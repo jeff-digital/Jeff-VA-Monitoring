@@ -102,15 +102,17 @@ export async function backgroundFollowUps(request, env, user) {
   let input = { action: request.method === 'GET' ? 'status' : 'disable', userId: user.id };
   if (request.method === 'POST') {
     const body = await connectionInput(request);
-    const monthlySetting = typeof body?.walletMonthlyReportEnabled === 'boolean';
-    if (!backgroundFollowUpReady(env) && (!monthlySetting || body.walletMonthlyReportEnabled)) return json({ error: 'Background sending needs the server setup. See the deployment guide.', configured: false }, 503);
-    const allowed = monthlySetting ? ['refreshToken', 'walletMonthlyReportEnabled'] : ['refreshToken'];
+    const settingKey = ['walletMonthlyReportEnabled', 'subscriptionExpiryEmailEnabled'].find(key => typeof body?.[key] === 'boolean');
+    const backgroundSetting = Boolean(settingKey);
+    const settingEnabled = backgroundSetting ? body[settingKey] : false;
+    if (!backgroundFollowUpReady(env) && (!backgroundSetting || settingEnabled)) return json({ error: 'Background sending needs the server setup. See the deployment guide.', configured: false }, 503);
+    const allowed = backgroundSetting ? ['refreshToken', settingKey] : ['refreshToken'];
     if (!body || Object.keys(body).some(key => !allowed.includes(key))
-      || (monthlySetting && body.refreshToken !== undefined && (typeof body.refreshToken !== 'string' || body.refreshToken.length > 8192))
-      || (!monthlySetting && (typeof body.refreshToken !== 'string' || !body.refreshToken || body.refreshToken.length > 8192))) return json({ error: 'Reconnect Gmail before enabling background email.' }, 400);
-    input = { ...input, action: monthlySetting ? 'wallet-report-setting' : 'enable', email: email(user.email),
+      || (backgroundSetting && body.refreshToken !== undefined && (typeof body.refreshToken !== 'string' || body.refreshToken.length > 8192))
+      || (!backgroundSetting && (typeof body.refreshToken !== 'string' || !body.refreshToken || body.refreshToken.length > 8192))) return json({ error: 'Reconnect Gmail before enabling background email.' }, 400);
+    input = { ...input, action: backgroundSetting ? 'background-setting' : 'enable', email: email(user.email),
       senderName: String(user.user_metadata?.full_name || user.user_metadata?.name || user.email).replace(/[\r\n]+/g, ' ').trim().slice(0, 200),
-      ...(body.refreshToken ? { refreshToken: body.refreshToken } : {}), ...(monthlySetting ? { walletMonthlyReportEnabled: body.walletMonthlyReportEnabled } : {}) };
+      ...(body.refreshToken ? { refreshToken: body.refreshToken } : {}), ...(backgroundSetting ? { settingKey, settingEnabled } : {}) };
   }
   return userObject(env, user.id).fetch(new Request('https://internal/background-follow-ups', { method: 'POST', body: JSON.stringify(input) }));
 }
@@ -120,53 +122,63 @@ export async function coordinateBackgroundFollowUps(storage, env, input) {
     const config = await storage.get(CONFIG);
     const history = await storage.get(HISTORY) || [];
     const walletMonthly = await storage.get('wallet-monthly-report-last') || null;
-    return json({ configured: backgroundFollowUpReady(env), enabled: Boolean(config?.followUpsEnabled ?? config?.enabled), walletMonthlyReportEnabled: Boolean(config?.walletMonthlyReportEnabled),
+    const subscriptionHistory = Object.values(await storage.get('subscription-expiry-email-history') || {});
+    const subscriptionLastSent = subscriptionHistory.filter(item => item.status === 'sent').sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)))[0];
+    const subscriptionLatest = subscriptionHistory.sort((a, b) => String(b.updatedAt || b.sentAt || b.startedAt).localeCompare(String(a.updatedAt || a.sentAt || a.startedAt)))[0];
+    const subscriptionStatus = subscriptionLatest?.status === 'retry' && expiryDaysLeft(subscriptionLatest.expiryDate) !== subscriptionLatest.daysBefore
+      ? 'missed' : subscriptionLatest?.status || '';
+    const followUpsEnabled = config?.followUpsEnabled != null ? Boolean(config.followUpsEnabled) : Boolean(config?.enabled && !config?.walletMonthlyReportEnabled && !config?.subscriptionExpiryEmailEnabled);
+    return json({ configured: backgroundFollowUpReady(env), enabled: Boolean(config?.enabled && followUpsEnabled), walletMonthlyReportEnabled: Boolean(config?.walletMonthlyReportEnabled),
+      subscriptionExpiryEmailEnabled: Boolean(config?.subscriptionExpiryEmailEnabled),
+      subscriptionExpiryEmailAutoDisabled: Boolean(config?.subscriptionExpiryEmailAutoDisabled),
+      backgroundGmailConnected: Boolean(config?.token && config?.userId === input.userId),
       walletMonthlyReportLastSentAt: walletMonthly?.status === 'sent' ? walletMonthly.sentAt : '', walletMonthlyReportLastStatus: walletMonthly?.status || '',
+      subscriptionExpiryLastSentAt: subscriptionLastSent?.sentAt || '', subscriptionExpiryLastStatus: subscriptionStatus,
       email: config?.email || '',
       status: config?.enabled && env.BACKGROUND_FOLLOW_UPS_PAUSED === 'true' ? 'paused' : config?.status || 'off', lastCheckedAt: config?.lastCheckedAt || '', message: config?.enabled && env.BACKGROUND_FOLLOW_UPS_PAUSED === 'true' ? 'Automatic follow-ups are paused during migration. Review restored schedules before resuming.' : config?.message || '',
       recent: history.slice(0, 20).map(({ body, subject, ...record }) => record) });
   }
   if (input.action === 'disable') {
     const config = await storage.get(CONFIG);
-    if (config?.walletMonthlyReportEnabled) {
+    if (config?.walletMonthlyReportEnabled || config?.subscriptionExpiryEmailEnabled) {
       const updated = { ...config, followUpsEnabled: false, enabled: true, generation: crypto.randomUUID(), status: 'ready', message: '' };
       await storage.put(CONFIG, updated);
       await storage.setAlarm(Date.now() + 60000);
-      return json({ enabled: false, walletMonthlyReportEnabled: true });
+      return json({ enabled: false, walletMonthlyReportEnabled: Boolean(config.walletMonthlyReportEnabled), subscriptionExpiryEmailEnabled: Boolean(config.subscriptionExpiryEmailEnabled) });
     }
     await storage.delete(CONFIG);
     await storage.deleteAlarm();
-    return json({ enabled: false, walletMonthlyReportEnabled: false });
+    return json({ enabled: false, walletMonthlyReportEnabled: false, subscriptionExpiryEmailEnabled: false });
   }
-  if (input.action === 'wallet-report-setting') {
-    if (!input.userId || !validEmail(input.email) || typeof input.walletMonthlyReportEnabled !== 'boolean') return json({ error: 'Monthly email is not configured for this account.' }, 503);
+  if (input.action === 'background-setting') {
+    const { settingKey, settingEnabled } = input;
+    if (!input.userId || !validEmail(input.email) || !['walletMonthlyReportEnabled', 'subscriptionExpiryEmailEnabled'].includes(settingKey) || typeof settingEnabled !== 'boolean') return json({ error: 'Background email is not configured for this account.' }, 503);
     const previous = await storage.get(CONFIG);
-    if (!input.walletMonthlyReportEnabled && !previous?.token) return json({ error: 'No background Gmail connection is available.' }, 409);
     try {
-      if (!input.walletMonthlyReportEnabled) {
-        if (previous.userId !== input.userId || previous.email !== input.email) return json({ error: 'The saved Gmail connection belongs to another account.' }, 403);
-        const followUpsEnabled = Boolean(previous.followUpsEnabled ?? previous.enabled);
-        const updated = { ...previous, followUpsEnabled, walletMonthlyReportEnabled: false, enabled: followUpsEnabled,
+      const followUpsEnabled = previous?.followUpsEnabled != null ? Boolean(previous.followUpsEnabled)
+        : Boolean(previous?.enabled && !previous?.walletMonthlyReportEnabled && !previous?.subscriptionExpiryEmailEnabled);
+      if (previous && (previous.userId !== input.userId || previous.email !== input.email)) return json({ error: 'The saved Gmail connection belongs to another account.' }, 403);
+      if (!settingEnabled) {
+        const updated = { ...previous, [settingKey]: false, followUpsEnabled,
+          ...(settingKey === 'subscriptionExpiryEmailEnabled' ? { subscriptionExpiryEmailAutoDisabled: true } : {}),
           generation: crypto.randomUUID(), status: 'ready', message: '' };
-        if (updated.enabled) {
-          await storage.put(CONFIG, updated);
-          await storage.setAlarm(Date.now() + 60000);
-        } else {
-          await storage.delete(CONFIG);
-          await storage.deleteAlarm();
-        }
-        return json({ enabled: followUpsEnabled, walletMonthlyReportEnabled: false, email: input.email });
+        updated.enabled = Boolean(updated.followUpsEnabled) || Boolean(updated.walletMonthlyReportEnabled) || Boolean(updated.subscriptionExpiryEmailEnabled);
+        if (updated.enabled) { await storage.put(CONFIG, updated); await storage.setAlarm(Date.now() + 60000); }
+        else if (settingKey === 'subscriptionExpiryEmailEnabled' && updated.token) { await storage.put(CONFIG, updated); await storage.deleteAlarm(); }
+        else { await storage.delete(CONFIG); await storage.deleteAlarm(); }
+        return json({ enabled: Boolean(updated.followUpsEnabled), walletMonthlyReportEnabled: Boolean(updated.walletMonthlyReportEnabled), subscriptionExpiryEmailEnabled: Boolean(updated.subscriptionExpiryEmailEnabled), email: input.email });
       }
       if (!backgroundFollowUpReady(env)) return json({ error: 'Background sending needs the server setup. See the deployment guide.', configured: false }, 503);
       const refreshToken = input.refreshToken || (previous?.userId === input.userId ? await unseal(env, previous) : '');
-      if (!refreshToken) throw new Error('Reconnect Gmail before enabling month-end reports.');
+      if (!refreshToken) throw Object.assign(new Error('Reconnect Gmail before enabling background email.'), { reconnect: true });
       const access = await gmailAccess(env, refreshToken);
       const profile = await googleJson(`${ROOT}/profile`, access.access_token);
       if (email(profile.emailAddress) !== input.email || (previous?.email && previous.email !== input.email)) return json({ error: 'Connect the Gmail address used by your signed-in account.' }, 403);
       const token = await seal(env, input.userId, access.refresh_token || refreshToken);
-      const followUpsEnabled = Boolean(previous?.followUpsEnabled ?? previous?.enabled);
       const updated = { ...previous, userId: input.userId, email: input.email, senderName: input.senderName || previous?.senderName || input.email,
-        token, followUpsEnabled, walletMonthlyReportEnabled: input.walletMonthlyReportEnabled, enabled: followUpsEnabled || input.walletMonthlyReportEnabled,
+        token, followUpsEnabled, [settingKey]: true,
+        ...(settingKey === 'subscriptionExpiryEmailEnabled' ? { subscriptionExpiryEmailAutoDisabled: false } : {}),
+        enabled: followUpsEnabled || Boolean(previous?.walletMonthlyReportEnabled) || Boolean(previous?.subscriptionExpiryEmailEnabled) || settingEnabled,
         generation: crypto.randomUUID(), status: 'ready', message: '' };
       if (updated.enabled) {
         await storage.put(CONFIG, updated);
@@ -175,8 +187,8 @@ export async function coordinateBackgroundFollowUps(storage, env, input) {
         await storage.delete(CONFIG);
         await storage.deleteAlarm();
       }
-      return json({ enabled: followUpsEnabled, walletMonthlyReportEnabled: input.walletMonthlyReportEnabled, email: input.email });
-    } catch (error) { return json({ error: error.message || 'Gmail could not be connected for month-end reports.' }, error.reconnect ? 409 : 503); }
+      return json({ enabled: followUpsEnabled, walletMonthlyReportEnabled: Boolean(updated.walletMonthlyReportEnabled), subscriptionExpiryEmailEnabled: Boolean(updated.subscriptionExpiryEmailEnabled), email: input.email });
+    } catch (error) { return json({ error: error.message || 'Gmail could not be connected for background email.' }, error.reconnect ? 409 : 503); }
   }
   if (input.action !== 'enable') return json({ error: 'Invalid action.' }, 400);
   try {
@@ -293,6 +305,128 @@ function monthReportRaw(recipient, subject, body, pdfBytes, filename) {
   const raw = [`To: ${email(recipient)}`, `Subject: ${subject}`, 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${boundary}"`, '', `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodedBody, `--${boundary}`, 'Content-Type: application/pdf', `Content-Disposition: attachment; filename="${filename}"`, 'Content-Transfer-Encoding: base64', '', encodedPdf, `--${boundary}--`].join('\r\n');
   return base64(new TextEncoder().encode(raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+function manilaDateKey(date = new Date()) {
+  const parts = manilaDateParts(date);
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+function expiryDaysLeft(expiryDate, today = manilaDateKey()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(expiryDate || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return NaN;
+  const expiry = Date.parse(`${expiryDate}T00:00:00Z`), current = Date.parse(`${today}T00:00:00Z`);
+  return Number.isFinite(expiry) && new Date(expiry).toISOString().slice(0, 10) === expiryDate ? Math.round((expiry - current) / 86400000) : NaN;
+}
+async function subscriptionReminderMessageId(event) {
+  const bytes = new TextEncoder().encode(event.key);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `<jeffva-subscription-${hex}@reminders.local>`;
+}
+function subscriptionReminderRaw(recipient, message, messageId) {
+  const subject = `=?UTF-8?B?${base64(new TextEncoder().encode(message.subject.replace(/[\r\n]+/g, ' ')))}?=`;
+  const boundary = `jeff-va-subscription-${crypto.randomUUID()}`;
+  const escaped = message.body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  const paragraphs = escaped.split(/\n\s*\n/).filter(Boolean)
+    .map(paragraph => `<p style="margin:0 0 18px;line-height:1.7;font-size:17px;color:#1f2a2d;">${paragraph.replace(/\n/g, '<br>')}</p>`).join('')
+    || '<p style="margin:0;line-height:1.7;font-size:17px;color:#1f2a2d;">&nbsp;</p>';
+  const html = `<div style="background:#f3efe9;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;"><div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e6dfd7;border-radius:18px;box-shadow:0 8px 22px rgba(27,24,20,.06);overflow:hidden;"><div style="padding:28px 32px 20px;">${paragraphs}</div><div style="background:rgb(26,35,64);padding:16px 24px;text-align:center;font-size:13px;color:#fff;letter-spacing:.02em;border-top:1px solid rgba(255,255,255,.15);"><div>Copyright © 2026 Jeffrey S. Almocera</div><div style="margin-top:4px;font-weight:600;">jeffdigi.com</div></div></div></div>`;
+  const raw = [`To: ${email(recipient)}`, `Subject: ${subject}`, `Message-ID: ${messageId}`, 'MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary="${boundary}"`, '', `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', base64(new TextEncoder().encode(message.body)), `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', base64(new TextEncoder().encode(html)), `--${boundary}--`].join('\r\n');
+  return base64(new TextEncoder().encode(raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function subscriptionReminderCandidates(storage, subscriptions) {
+  const stored = await storage.get('subscription-expiry-email-history') || {};
+  const history = { ...stored }, today = manilaDateKey(), candidates = [];
+  for (const subscription of subscriptions || []) {
+    if (!subscription?.id || subscription.completed || subscription.tracking === 'cancelled') continue;
+    const daysLeft = expiryDaysLeft(subscription.expiryDate, today);
+    for (const daysBefore of [3, 2, 1, 0]) {
+      if (daysLeft !== daysBefore) continue;
+      const kind = daysBefore === 3 ? 'three-days' : daysBefore === 0 ? 'today' : `days-${daysBefore}`;
+      const key = `${subscription.id}|${subscription.expiryDate}|${kind}`;
+      const previous = history[key];
+      if (!previous || previous.status === 'retry' || previous.status === 'pending') candidates.push({ key, subscription, daysBefore, kind, previous });
+    }
+  }
+  // Pending deliveries stay eligible for reconciliation after the expiry day.
+  for (const [key, record] of Object.entries(history)) {
+    if (record?.status !== 'pending') continue;
+    const subscription = (subscriptions || []).find(item => item?.id === record.subscriptionId && item.expiryDate === record.expiryDate && !item.completed && item.tracking !== 'cancelled');
+    if (subscription && !candidates.some(item => item.key === key)) candidates.push({ key, subscription, daysBefore: record.daysBefore, kind: record.kind, previous: record });
+  }
+  return { history, candidates };
+}
+function subscriptionReminderEmail(subscription, daysBefore, recipientName = '') {
+  const name = String(subscription.name || 'Subscription').replace(/[\r\n]+/g, ' ').trim();
+  const account = String(subscription.account || '').replace(/[\r\n]+/g, ' ').trim();
+  const [year, month, day] = String(subscription.expiryDate).split('-').map(Number);
+  const expiry = new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+  const timing = daysBefore === 0 ? 'today' : daysBefore === 1 ? 'tomorrow' : `in ${daysBefore} days`;
+  const firstName = String(recipientName || '').trim().split(/\s+/)[0];
+  return { subject: `${name} expires ${timing}`, body: `Hi${firstName ? ` ${firstName}` : ''},\n\nThis is your subscription reminder: ${name} expires ${timing} (${expiry}).\n${account ? `Account: ${account}` : ''}\n\nYou can review or update this subscription in Jeff VA.\n\nJeff VA` };
+}
+async function sentSubscriptionReminder(accessToken, messageId) {
+  const query = `in:sent rfc822msgid:${messageId.slice(1, -1)}`;
+  const result = await googleJson(`${ROOT}/messages?${new URLSearchParams({ q: query, maxResults: '1' })}`, accessToken);
+  const message = result.messages?.[0];
+  if (!message?.id) return null;
+  const full = await googleJson(`${ROOT}/messages/${encodeURIComponent(message.id)}?format=metadata&metadataHeaders=Message-ID`, accessToken);
+  const header = full.payload?.headers?.find(item => item.name.toLowerCase() === 'message-id')?.value;
+  if (header && header.toLowerCase() !== messageId.toLowerCase()) return null;
+  return { gmailId: full.id || message.id, sentAt: new Date(Number(full.internalDate) || Date.now()).toISOString() };
+}
+async function sendSubscriptionExpiryReminders(storage, env, config, accessToken, subscriptions, current) {
+  const { history, candidates } = await subscriptionReminderCandidates(storage, subscriptions);
+  for (const event of candidates) {
+    if (!await current()) return;
+    const latestState = await workspace(env, config.userId).catch(() => null);
+    const latestSubscription = latestState?.subscriptions?.find(item => item?.id === event.subscription.id && item.expiryDate === event.subscription.expiryDate && !item.completed && item.tracking !== 'cancelled');
+    if (!latestSubscription) continue;
+    event.subscription = latestSubscription;
+    const messageId = await subscriptionReminderMessageId(event);
+    let sent;
+    try { sent = await sentSubscriptionReminder(accessToken, messageId); }
+    catch {
+      // Keep an uncertain send pending. A failed check before the first send
+      // can be retried safely, since no message has been submitted yet.
+      history[event.key] = { ...event.previous, key: event.key, subscriptionId: event.subscription.id, expiryDate: event.subscription.expiryDate,
+        daysBefore: event.daysBefore, kind: event.kind, status: event.previous?.status === 'pending' ? 'pending' : 'retry',
+        message: 'Could not check Gmail Sent. It will retry.', updatedAt: new Date().toISOString() };
+      await storage.put('subscription-expiry-email-history', history);
+      continue;
+    }
+    if (sent) {
+      history[event.key] = { key: event.key, subscriptionId: event.subscription.id, expiryDate: event.subscription.expiryDate, daysBefore: event.daysBefore, kind: event.kind, status: 'sent', ...sent };
+      await storage.put('subscription-expiry-email-history', history);
+      continue;
+    }
+    if (event.previous?.status === 'pending' && Date.now() - Date.parse(event.previous.startedAt || '') < 15 * 60000) continue;
+    if (event.previous?.status === 'pending') {
+      history[event.key] = { ...event.previous, status: 'review', message: 'Gmail delivery could not be confirmed. Check Sent before sending another reminder.', updatedAt: new Date().toISOString() };
+      await storage.put('subscription-expiry-email-history', history);
+      continue;
+    }
+    if (expiryDaysLeft(event.subscription.expiryDate) !== event.daysBefore || !await current()) continue;
+    const message = subscriptionReminderEmail(event.subscription, event.daysBefore, config.senderName);
+    history[event.key] = { key: event.key, subscriptionId: event.subscription.id, expiryDate: event.subscription.expiryDate, daysBefore: event.daysBefore, kind: event.kind, serviceName: message.subject, status: 'pending', startedAt: new Date().toISOString() };
+    await storage.put('subscription-expiry-email-history', history);
+    try {
+      const response = await fetch(`${ROOT}/messages/send`, { method: 'POST', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ raw: subscriptionReminderRaw(config.email, message, messageId) }), signal: AbortSignal.timeout(15000) });
+      if (!response.ok) {
+        const rejected = [400, 401, 403, 404, 429].includes(response.status);
+        history[event.key] = { ...history[event.key], status: rejected ? 'retry' : 'pending',
+          message: rejected ? `Gmail rejected the reminder (HTTP ${response.status}). It will retry.` : 'Gmail acceptance could not be confirmed.',
+          updatedAt: new Date().toISOString() };
+      } else {
+        const result = await response.json();
+        if (!result.id) continue;
+        history[event.key] = { ...history[event.key], status: 'sent', gmailId: result.id, sentAt: new Date().toISOString() };
+      }
+      await storage.put('subscription-expiry-email-history', history);
+    } catch {
+      // Keep a pending receipt. A later check reconciles by deterministic Message-ID.
+    }
+  }
+}
 async function sentWalletMonth(accessToken, recipient, month) {
   const subject = `Monthly Wallet Report - ${month}`;
   const query = `in:sent to:${email(recipient)} subject:"${subject}"`;
@@ -400,7 +534,9 @@ export async function runBackgroundFollowUps(storage, env) {
     }
     const due = followUpsEnabled ? (state.applications || []).filter(eligible).slice(0, 10) : [];
     const reportMonth = config.walletMonthlyReportEnabled ? await walletMonthToSend(storage) : '';
-    if (due.length || reportMonth) {
+    const subscriptionEvents = config.subscriptionExpiryEmailEnabled
+      ? (await subscriptionReminderCandidates(storage, state.subscriptions || [])).candidates : [];
+    if (due.length || reportMonth || subscriptionEvents.length) {
       if(d1Enabled(env)) {
         const response=await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(config.userId)}`,{headers:serviceHeaders(env),signal:AbortSignal.timeout(10000)});
         if(!response.ok) throw Object.assign(new Error('Account verification failed. Background sending is paused.'),{reconnect:response.status===404});
@@ -413,6 +549,7 @@ export async function runBackgroundFollowUps(storage, env) {
         config.token = await seal(env, config.userId, access.refresh_token);
         await storage.put(CONFIG, config);
       }
+      if (subscriptionEvents.length && await current()) await sendSubscriptionExpiryReminders(storage, env, config, access.access_token, state.subscriptions || [], current);
       for (const app of due) {
         if (!await current()) break;
         const scheduledDate = app.followUpDate;

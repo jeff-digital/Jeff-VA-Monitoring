@@ -931,6 +931,7 @@
       autoRejectedApplications = processStaleApplications();
       renderAll();
       renderAccountPage();
+      void loadBackgroundFollowUpStatus(true);
     } catch (error) {
       workspaceRenderFailed = true;
       console.error('Workspace rendering failed after sign-in:', error);

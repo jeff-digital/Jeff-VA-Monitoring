@@ -1220,6 +1220,61 @@ body:has(#inboxView.active) #workspaceShell > .content { padding-bottom: 12px; }
   #settingsModal .settings-data-actions { justify-content: flex-start; }
 }
 
+/* Keep the Client Dashboard and Subscriptions within the viewport. */
+html:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])),
+body:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])),
+html:has(#subscriptionsView.active),
+body:has(#subscriptionsView.active) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+body:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])) #workspaceShell,
+body:has(#subscriptionsView.active) #workspaceShell {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+body:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])) #workspaceShell > .content,
+body:has(#subscriptionsView.active) #workspaceShell > .content {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+body:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])) #workspaceShell > .content > .topbar,
+body:has(#subscriptionsView.active) #workspaceShell > .content > .topbar { flex: 0 0 auto; }
+body:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])) #workspaceShell #dashboardView.active {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+body:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])) #clientDashboardPanel:not([hidden]) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body:has(#dashboardView.active):has(#clientDashboardPanel:not([hidden])) #clientDashboardContent { min-height: 0; }
+body:has(#subscriptionsView.active) #workspaceShell #subscriptionsView.active {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+body:has(#subscriptionsView.active) #workspaceShell #subscriptionsView .subscriptions-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* Industry News uses a fixed shell; the article feed is its only scroll area. */
 html:has(#newsView.active),
 body:has(#newsView.active) {
@@ -1274,4 +1329,86 @@ body:has(#newsView.active) #workspaceShell #newsView .news-load-more { display: 
 body:has(#newsView.active) #workspaceShell #newsView .news-load-more[hidden] { display: none; }
 body:has(#newsView.active) #workspaceShell #newsView .news-live-grid:has(> :is(.news-empty:only-child, .news-category-loader:only-child)) {
   min-height: 0;
+}
+
+/* Keep the client dashboard panels inside its viewport and show attention after logged hours. */
+@media (min-width: 900px) and (min-height: 620px) {
+  #workspaceShell #dashboardView.active #clientDashboardPanel:not([hidden]) {
+    overflow: hidden;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(270px, 1fr);
+    grid-template-rows: auto minmax(0, 1.2fr) minmax(112px, .75fr) minmax(104px, .7fr);
+    align-items: stretch;
+    row-gap: 8px;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent > .client-dashboard-stat-grid {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent > :is(.client-dashboard-main-grid, .client-dashboard-bottom-grid) {
+    display: contents;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-clients {
+    grid-column: 1;
+    grid-row: 2 / 4;
+    align-self: stretch;
+    min-height: 0;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-tasks {
+    grid-column: 1;
+    grid-row: 4;
+    display: flex;
+    flex-direction: column;
+    min-height: 104px;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-task-list {
+    display: grid;
+    flex: 1 1 auto;
+    align-content: stretch;
+    min-height: 0;
+    padding: 0;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-task-list:has(> .client-dashboard-task-empty) {
+    place-items: center;
+    padding: 12px;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-attention {
+    grid-column: 2;
+    grid-row: 4;
+    min-height: 0;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent [aria-labelledby="clientDashboardActivityTitle"] {
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 0;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent [aria-labelledby="clientDashboardHoursTitle"] {
+    grid-column: 2;
+    grid-row: 3;
+    min-height: 0;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent > .client-dashboard-bottom-grid {
+    margin: 0;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-panel {
+    min-width: 0;
+    min-height: 0;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent :is(.client-dashboard-table-wrap, .client-dashboard-task-list, .client-dashboard-attention-list, .client-dashboard-activity-list, .client-dashboard-chart-wrap) {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-chart-wrap svg {
+    max-height: 90px;
+  }
 }

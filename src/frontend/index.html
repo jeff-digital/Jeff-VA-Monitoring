@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="css/styles.css?v=20261113-structure-cleanup" />
     <link rel="stylesheet" href="css/login-layout.css?v=20261101" />
     <link rel="stylesheet" href="css/responsive-layout.css?v=20261105-polished-settings" />
-    <link rel="stylesheet" href="css/modern-workspace.css?v=20261121-news-load-more-end" />
+    <link rel="stylesheet" href="css/modern-workspace.css?v=20261130-subscriptions-layout" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" />
   </head>
   <body class="workspace-starting">
@@ -241,10 +241,6 @@
                     <div class="client-dashboard-empty" id="clientDashboardEmpty" hidden><span class="client-dashboard-empty-icon" aria-hidden="true"><i class="fa-solid fa-user-group"></i></span><h3 id="clientDashboardEmptyTitle">No clients yet</h3><p id="clientDashboardEmptyMessage">Clients you add from Applications will appear here for tracking.</p></div>
                   </div>
                 </section>
-                <aside class="client-dashboard-panel client-dashboard-attention" aria-labelledby="clientDashboardAttentionTitle">
-                  <header class="client-dashboard-panel-heading"><div><h2 id="clientDashboardAttentionTitle">Needs attention</h2><span id="clientDashboardAttentionCount">All caught up</span></div></header>
-                  <div class="client-dashboard-attention-list" id="clientDashboardAttentionList"></div>
-                </aside>
                 <section class="client-dashboard-panel client-dashboard-tasks" aria-labelledby="clientDashboardTasksTitle">
                   <header class="client-dashboard-panel-heading"><div><h2 id="clientDashboardTasksTitle">Client tasks</h2><span id="clientDashboardTasksCount">No open tasks</span></div></header>
                   <div class="client-dashboard-task-list" id="clientDashboardTaskList"></div>
@@ -259,6 +255,10 @@
                   <header class="client-dashboard-panel-heading"><div><h2 id="clientDashboardHoursTitle">Logged hours</h2><span>Last 6 months</span></div></header>
                   <p class="dashboard-compact-empty" id="clientDashboardHoursEmpty" hidden><i class="fa-regular fa-clock" aria-hidden="true"></i> No logged hours yet.</p><div class="client-dashboard-chart-wrap"><svg id="clientDashboardHoursChart" viewBox="0 0 600 210" role="img" aria-label="Logged client hours over the last six months"></svg></div>
                 </section>
+                <aside class="client-dashboard-panel client-dashboard-attention" aria-labelledby="clientDashboardAttentionTitle">
+                  <header class="client-dashboard-panel-heading"><div><h2 id="clientDashboardAttentionTitle">Needs attention</h2><span id="clientDashboardAttentionCount">All caught up</span></div></header>
+                  <div class="client-dashboard-attention-list" id="clientDashboardAttentionList"></div>
+                </aside>
               </div>
             </div>
             <div class="client-dashboard-backdrop" id="clientDashboardBackdrop" hidden></div>
@@ -953,6 +953,8 @@
               <button class="text-button" id="refreshBackgroundFollowUps" type="button">Refresh</button>
             </div>
             <ul id="backgroundFollowUpHistory" class="background-follow-up-history" aria-label="Recent background follow-ups"></ul>
+            <p class="settings-copy"><strong>Subscription expiry reminders</strong></p>
+            <p id="subscriptionReminderDeliveryStatus" class="settings-copy" role="status">Checking reminder delivery…</p>
           </section>
           <section class="account-section account-storage-section" aria-labelledby="accountStorageTitle">
             <div class="account-section-heading">
@@ -2040,6 +2042,6 @@
     <script src="js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
     <script src="js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
     <script src="js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
-    <script src="js/app.js?v=20261121-wallet-report-amount-fit-v8"></script>
+    <script src="js/app.js?v=20261130-subscription-delivery"></script>
   </body>
 </html>

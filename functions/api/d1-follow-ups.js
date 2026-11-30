@@ -1,9 +1,14 @@
 import {applyD1Changes,readD1Workspace,d1Revision,d1Table} from './d1-workspace.js';
 export async function d1FollowUpSchedules(env,userId,applicationId=null) {
   if(!await d1Revision(env,userId)) throw new Error('Import this account into D1 before background sending can resume.');
-  const statement=applicationId ? env.WORKSPACE_DB.prepare(`SELECT payload FROM ${d1Table('applications')} WHERE user_id=? AND id=?`).bind(userId,applicationId)
-    : env.WORKSPACE_DB.prepare(`SELECT payload FROM ${d1Table('applications')} WHERE user_id=? AND json_extract(payload,'$.automaticFollowUp')=1 AND COALESCE(json_extract(payload,'$.followUpDate'),'')<>''`).bind(userId);
-  return {applications:(await statement.all()).results.map(row=>JSON.parse(row.payload))};
+  const statements = applicationId
+    ? [env.WORKSPACE_DB.prepare(`SELECT payload FROM ${d1Table('applications')} WHERE user_id=? AND id=?`).bind(userId,applicationId)]
+    : [
+      env.WORKSPACE_DB.prepare(`SELECT payload FROM ${d1Table('applications')} WHERE user_id=? AND json_extract(payload,'$.automaticFollowUp')=1 AND COALESCE(json_extract(payload,'$.followUpDate'),'')<>''`).bind(userId),
+      env.WORKSPACE_DB.prepare(`SELECT payload FROM ${d1Table('subscriptions')} WHERE user_id=?`).bind(userId)
+    ];
+  const results = await env.WORKSPACE_DB.batch(statements);
+  return { applications: (results[0]?.results || []).map(row => JSON.parse(row.payload)), subscriptions: (results[1]?.results || []).map(row => JSON.parse(row.payload)) };
 }
 export async function saveD1FollowUpReceipt(env,userId,receipt,checkOnly=false) {
   if(!await d1Revision(env,userId)) throw new Error('Import this account into D1 before background sending can resume.');

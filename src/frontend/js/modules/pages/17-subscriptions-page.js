@@ -130,7 +130,7 @@
     let saved = false; try { saved = await persist(); } catch { /* Restore on failure. */ } finally { setSubscriptionSaving(false); }
     if (currentUser?.id !== userId || data !== workspace) return;
     if (!saved) { Object.assign(item, previous); subscriptionFormError('The subscription could not be updated. Please try again.'); return; }
-    $('#subscriptionEditor').close(); renderAll(); toast(completing ? 'Subscription marked complete' : 'Subscription reopened');
+    $('#subscriptionEditor').close(); renderAll(); void loadBackgroundFollowUpStatus(true); toast(completing ? 'Subscription marked complete' : 'Subscription reopened');
   }
   $('#subscriptionForm').addEventListener('submit', async event => {
     event.preventDefault(); if (subscriptionSaving || !event.currentTarget.reportValidity()) return;
@@ -148,7 +148,7 @@
     let saved = false; try { saved = await persist(); } catch { /* Retain the form for retry. */ } finally { setSubscriptionSaving(false); }
     if (currentUser?.id !== userId || data !== workspace) return;
     if (!saved) { workspace.subscriptions = previous; subscriptionFormError('The subscription could not be saved. Please try again.'); return; }
-    $('#subscriptionEditor').close(); renderAll();
+    $('#subscriptionEditor').close(); renderAll(); void loadBackgroundFollowUpStatus(true);
     toast(id ? 'Subscription updated' : 'Subscription added');
   });
   $('#deleteSubscription').addEventListener('click', async () => {

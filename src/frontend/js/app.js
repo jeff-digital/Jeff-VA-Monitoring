@@ -934,6 +934,7 @@
       autoRejectedApplications = processStaleApplications();
       renderAll();
       renderAccountPage();
+      void loadBackgroundFollowUpStatus(true);
     } catch (error) {
       workspaceRenderFailed = true;
       console.error('Workspace rendering failed after sign-in:', error);
@@ -4601,6 +4602,7 @@
         break;
       case 'subscriptions':
         renderSubscriptions();
+        void loadBackgroundFollowUpStatus();
         break;
       case 'news':
         if (!newsLoading && (!newsLastLoaded || Date.now() - newsLastLoaded >= 3600000)) loadNews({ reset: true });
@@ -8360,6 +8362,11 @@
       subject: 'Application for {{role}}',
       body: 'Hi {{contact}},\n\nI wanted to follow up on my application for the **{{role}}** role, which I submitted on {{applicationDate}}{{applicationPlatform}}. I would welcome any updates regarding my application status or the next steps in the application process.\n\nThank you for your time and consideration.\n\nBest regards,\n{{senderName}}\n{{senderEmail}}'
     },
+    'subscription-expiry-reminder': {
+      name: 'Subscription expiry reminder',
+      subject: '{{subscriptionName}} expires {{expiryTiming}}',
+      body: 'Hi {{senderName}},\n\nThis is your subscription reminder: {{subscriptionName}} expires {{expiryTiming}} ({{expiryDate}}).\n{{subscriptionAccountLine}}\n\nYou can review or update this subscription in Jeff VA.\n\nJeff VA'
+    },
     'proceed-application': {
       name: 'Proceed application',
       subject: 'Application for {{role}}',
@@ -8602,9 +8609,12 @@
   }
 
   function documentTemplateExample(platform = 'Direct client') {
+    const expiryDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
     return {
       application: { clientName: 'Acme Studio', contact: 'Jordan Lee', role: 'Social Media Management Services', appliedDate: '2026-10-21', platform },
-      details: { duration: '3 months', invoiceNumber: 'INV-2026-104', billingPeriod: 'September 2026', issueDate: '2026-09-24', dueDate: '2026-10-08' }
+      details: { duration: '3 months', invoiceNumber: 'INV-2026-104', billingPeriod: 'September 2026', issueDate: '2026-09-24', dueDate: '2026-10-08',
+        subscriptionName: 'ChatGPT Plus', subscriptionAccountLine: `Account: ${currentUser?.email || 'almocerajeffreys@gmail.com'}`,
+        expiryTiming: 'in 3 days', expiryDate: new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${expiryDate}T12:00:00Z`)) }
     };
   }
 
@@ -8612,7 +8622,7 @@
     const template = DOCUMENT_TEMPLATE_DEFINITIONS[templateType] || DOCUMENT_TEMPLATE_DEFINITIONS['contract-signing'];
     const example = documentTemplateExample(platform);
     const rendered = buildDocumentEmailTemplate(templateType, example.application, example.details);
-    const recipient = 'almocerajeffreys@gmail.com';
+    const recipient = String(currentUser?.email || 'almocerajeffreys@gmail.com').trim();
     const rawMessage = buildRawEmailMessage({
       to: recipient,
       subject: rendered.subject,
@@ -8649,6 +8659,10 @@
     const billingPeriod = additional.billingPeriod || 'this period';
     const issueDate = additional.issueDate || new Date().toISOString().slice(0, 10);
     const dueDate = additional.dueDate || new Date().toISOString().slice(0, 10);
+    const subscriptionName = additional.subscriptionName || 'ChatGPT Plus';
+    const subscriptionAccountLine = additional.subscriptionAccountLine ?? `Account: ${senderEmail || 'almocerajeffreys@gmail.com'}`;
+    const expiryTiming = additional.expiryTiming || 'in 3 days';
+    const expiryDate = additional.expiryDate || new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(Date.now() + 3 * 86400000));
     const subject = (additional.subject || template.subject)
       .replace(/{{senderName}}/g, () => senderName)
       .replace(/{{senderEmail}}/g, () => senderEmail)
@@ -8665,6 +8679,11 @@
       .replace(/{{billingPeriod}}/g, billingPeriod)
       .replace(/{{issueDate}}/g, issueDate)
       .replace(/{{dueDate}}/g, dueDate);
+    const fullSubject = subject
+      .replace(/{{subscriptionName}}/g, () => subscriptionName)
+      .replace(/{{subscriptionAccountLine}}/g, () => subscriptionAccountLine)
+      .replace(/{{expiryTiming}}/g, () => expiryTiming)
+      .replace(/{{expiryDate}}/g, () => expiryDate);
     const body = (additional.body || template.body)
       .replace(/{{senderName}}/g, () => senderName)
       .replace(/{{senderEmail}}/g, () => senderEmail)
@@ -8680,8 +8699,12 @@
       .replace(/{{invoiceNumber}}/g, invoiceNumber)
       .replace(/{{billingPeriod}}/g, billingPeriod)
       .replace(/{{issueDate}}/g, issueDate)
-      .replace(/{{dueDate}}/g, dueDate);
-    return { subject, body };
+      .replace(/{{dueDate}}/g, dueDate)
+      .replace(/{{subscriptionName}}/g, () => subscriptionName)
+      .replace(/{{subscriptionAccountLine}}/g, () => subscriptionAccountLine)
+      .replace(/{{expiryTiming}}/g, () => expiryTiming)
+      .replace(/{{expiryDate}}/g, () => expiryDate);
+    return { subject: fullSubject, body };
   }
 
   function renderEmailTemplateOptions(selectedId = '') {
@@ -10039,6 +10062,10 @@
   let backgroundFollowUpOwner = null;
   let backgroundFollowUpLoadedAt = 0;
   let backgroundFollowUpPending = null;
+  let subscriptionReminderSetup = null;
+  function hasSubscriptionExpiryRecords() {
+    return (data.subscriptions || []).some(item => item?.id && !item.completed && item.tracking !== 'cancelled' && /^\d{4}-\d{2}-\d{2}$/.test(item.expiryDate || ''));
+  }
   async function backgroundFollowUpRequest(method = 'GET', body) {
     const userId = currentUser?.id;
     if (!userId) throw new Error('Sign in to manage background follow-ups.');
@@ -10054,19 +10081,61 @@
       if (currentUser?.id !== userId) return null;
       if (response.status === 401 && attempt === 0) { session = (await auth.refreshSession()).data?.session; continue; }
       const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload) throw new Error(payload?.error || 'Background follow-ups are unavailable on this server.');
+      if (!response.ok || !payload) {
+        const error = new Error(payload?.error || 'Background follow-ups are unavailable on this server.');
+        error.status = response.status;
+        throw error;
+      }
       return payload;
     }
   }
-  function renderBackgroundFollowUpStatus(payload) {
+  function renderSubscriptionReminderStatus(payload, setupError) {
+    const status = $('#subscriptionReminderDeliveryStatus');
+    if (!status) return;
+    if (!payload.configured || typeof payload.subscriptionExpiryEmailEnabled !== 'boolean') {
+      status.textContent = 'The server needs to support background subscription reminders.';
+      return;
+    }
+    if (payload.subscriptionExpiryEmailAutoDisabled) {
+      status.textContent = 'Automatic subscription reminders are off.';
+      return;
+    }
+    if (payload.status === 'reconnect' || setupError?.status === 409 || setupError?.status === 403) {
+      status.textContent = 'Reminders are paused. Reconnect Gmail to resume.';
+      return;
+    }
+    if (setupError) {
+      status.textContent = `Reminders could not start. ${setupError.message}`;
+      return;
+    }
+    if (!payload.subscriptionExpiryEmailEnabled) {
+      status.textContent = hasSubscriptionExpiryRecords()
+        ? 'Reminders are waiting for permission to send through Gmail in the background.'
+        : 'Reminders start when you have a tracked subscription and Gmail background access.';
+      return;
+    }
+    if (payload.status === 'paused' || payload.status === 'retry' || payload.subscriptionExpiryLastStatus === 'retry') {
+      status.textContent = 'Reminder delivery is temporarily delayed. The server will check again automatically.';
+      return;
+    }
+    const lastSent = payload.subscriptionExpiryLastSentAt;
+    const delivery = {
+      review: ' Check Gmail Sent for the latest reminder.',
+      pending: ' Gmail delivery is being checked.',
+      missed: ' The latest reminder could not be sent on its scheduled day.'
+    }[payload.subscriptionExpiryLastStatus] || '';
+    status.textContent = `On. Reminders go to ${payload.email || 'your sign-in email'} daily from three days before expiry through the expiry date.${lastSent ? ` Last sent ${formatAccountTimestamp(lastSent)}.` : ' No reminders sent yet.'}${delivery}`;
+  }
+  function renderBackgroundFollowUpStatus(payload, setupError) {
     const enabled = payload.enabled === true;
     const monthlyEnabled = payload.walletMonthlyReportEnabled === true;
     const enable = $('#enableBackgroundFollowUps');
     enable.hidden = enabled;
     enable.disabled = !payload.configured;
     $('#disableBackgroundFollowUps').hidden = !enabled && payload.status !== 'reconnect';
-    const reconnect = payload.status === 'reconnect' || !readGmailCredentials()?.refreshToken;
-    $('#reconnectBackgroundGmail').hidden = !payload.configured || !reconnect || (enabled && payload.status !== 'reconnect' && !monthlyEnabled);
+    const needsReauthorization = payload.status === 'reconnect' || setupError?.status === 409 || setupError?.status === 403;
+    const missingSavedAccess = !payload.backgroundGmailConnected && !readGmailCredentials()?.refreshToken;
+    $('#reconnectBackgroundGmail').hidden = !payload.configured || !(needsReauthorization || missingSavedAccess);
     $('#backgroundFollowUpStatus').textContent = payload.message || (!payload.configured
       ? 'Server setup is required before enabling background sending.'
       : enabled ? `Enabled${payload.email ? ' · ' + payload.email : ''}${payload.lastCheckedAt ? ' · Checked ' + formatAccountTimestamp(payload.lastCheckedAt) : ' · First check within a minute'}`
@@ -10087,6 +10156,7 @@
       const toggle = $('#walletMonthlyEmailToggle');
       if (toggle) { toggle.textContent = monthlyEnabled ? 'Turn off' : 'Turn on'; toggle.setAttribute('aria-pressed', String(monthlyEnabled)); toggle.disabled = !payload.configured || (!monthlyEnabled && payload.status === 'reconnect'); }
     }
+    renderSubscriptionReminderStatus(payload, setupError);
     const list = $('#backgroundFollowUpHistory');
     list.replaceChildren();
     const labels = { sent: 'Sent', retry: 'Will retry', review: 'Needs review' };
@@ -10108,19 +10178,56 @@
     if (backgroundFollowUpOwner !== userId) {
       backgroundFollowUpOwner = userId;
       backgroundFollowUpLoadedAt = 0;
+      subscriptionReminderSetup = null;
       $('#backgroundFollowUpHistory').replaceChildren();
       $('#backgroundFollowUpStatus').textContent = 'Checking…';
       $('#enableBackgroundFollowUps').disabled = true;
       $('#disableBackgroundFollowUps').hidden = true;
       $('#reconnectBackgroundGmail').hidden = true;
+      const subscriptionStatus = $('#subscriptionReminderDeliveryStatus');
+      if (subscriptionStatus) subscriptionStatus.textContent = 'Checking reminder delivery…';
     }
-    if (backgroundFollowUpPending === userId || (!force && Date.now() - backgroundFollowUpLoadedAt < 30000)) return;
+    const refreshToken = readGmailCredentials()?.refreshToken;
+    const autoEnableKey = `${userId}:${refreshToken || 'saved-server-connection'}`;
+    const newConnection = hasSubscriptionExpiryRecords() && subscriptionReminderSetup?.key !== autoEnableKey;
+    if (backgroundFollowUpPending === userId || (!force && !newConnection && Date.now() - backgroundFollowUpLoadedAt < 30000)) return;
     backgroundFollowUpPending = userId;
     try {
-      const payload = await backgroundFollowUpRequest();
-      if (payload && currentUser?.id === userId) { renderBackgroundFollowUpStatus(payload); backgroundFollowUpLoadedAt = Date.now(); }
+      let payload = await backgroundFollowUpRequest();
+      if (!payload || currentUser?.id !== userId) return;
+      const priorAttempt = subscriptionReminderSetup?.key === autoEnableKey ? subscriptionReminderSetup : null;
+      const needsReconnect = payload.status === 'reconnect';
+      const needsSetup = payload.subscriptionExpiryEmailEnabled === false && (payload.backgroundGmailConnected || refreshToken);
+      const shouldSetUp = needsReconnect ? Boolean(refreshToken) : needsSetup;
+      let setupError = shouldSetUp ? priorAttempt?.error : null;
+      if (hasSubscriptionExpiryRecords()) {
+        const mayRetry = force || !priorAttempt || Date.now() - priorAttempt.attemptedAt >= 60000;
+        const attempt = priorAttempt || { key: autoEnableKey, attemptedAt: 0, error: null };
+        subscriptionReminderSetup = attempt;
+        if (mayRetry && shouldSetUp && payload.configured && typeof payload.subscriptionExpiryEmailEnabled === 'boolean' && !payload.subscriptionExpiryEmailAutoDisabled) {
+          attempt.attemptedAt = Date.now();
+          try {
+            const result = await backgroundFollowUpRequest('POST', { subscriptionExpiryEmailEnabled: true, ...(refreshToken ? { refreshToken } : {}) });
+            if (!result || currentUser?.id !== userId) return;
+            const updated = await backgroundFollowUpRequest();
+            if (!updated || currentUser?.id !== userId) return;
+            payload = updated;
+            attempt.error = setupError = null;
+          } catch (error) {
+            attempt.error = setupError = error;
+          }
+        }
+      }
+      if (currentUser?.id === userId) {
+        renderBackgroundFollowUpStatus(payload, setupError);
+        backgroundFollowUpLoadedAt = Date.now();
+      }
     } catch (error) {
-      if (currentUser?.id === userId) $('#backgroundFollowUpStatus').textContent = error.message || 'Background follow-ups could not be loaded.';
+      if (currentUser?.id === userId) {
+        $('#backgroundFollowUpStatus').textContent = error.message || 'Background follow-ups could not be loaded.';
+        const subscriptionStatus = $('#subscriptionReminderDeliveryStatus');
+        if (subscriptionStatus) subscriptionStatus.textContent = 'Could not check reminder delivery.';
+      }
     } finally { if (backgroundFollowUpPending === userId) backgroundFollowUpPending = null; }
   }
   async function changeBackgroundFollowUps(enabled) {
@@ -16918,7 +17025,7 @@
     let saved = false; try { saved = await persist(); } catch { /* Restore on failure. */ } finally { setSubscriptionSaving(false); }
     if (currentUser?.id !== userId || data !== workspace) return;
     if (!saved) { Object.assign(item, previous); subscriptionFormError('The subscription could not be updated. Please try again.'); return; }
-    $('#subscriptionEditor').close(); renderAll(); toast(completing ? 'Subscription marked complete' : 'Subscription reopened');
+    $('#subscriptionEditor').close(); renderAll(); void loadBackgroundFollowUpStatus(true); toast(completing ? 'Subscription marked complete' : 'Subscription reopened');
   }
   $('#subscriptionForm').addEventListener('submit', async event => {
     event.preventDefault(); if (subscriptionSaving || !event.currentTarget.reportValidity()) return;
@@ -16936,7 +17043,7 @@
     let saved = false; try { saved = await persist(); } catch { /* Retain the form for retry. */ } finally { setSubscriptionSaving(false); }
     if (currentUser?.id !== userId || data !== workspace) return;
     if (!saved) { workspace.subscriptions = previous; subscriptionFormError('The subscription could not be saved. Please try again.'); return; }
-    $('#subscriptionEditor').close(); renderAll();
+    $('#subscriptionEditor').close(); renderAll(); void loadBackgroundFollowUpStatus(true);
     toast(id ? 'Subscription updated' : 'Subscription added');
   });
   $('#deleteSubscription').addEventListener('click', async () => {
