@@ -1262,7 +1262,7 @@
       const { error } = await requireSupabase().auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/?auth_view=dashboard`,
+          redirectTo: `${window.location.origin}/?auth_view=dashboard${activeView === 'weekly-report' ? `&report_week=${weekRange(weeklyReportOffset).start}` : ''}`,
           scopes: GMAIL_SCOPE,
           queryParams: { access_type: 'offline', prompt: reconnectGmail ? 'select_account consent' : 'select_account' }
         }

@@ -82,14 +82,15 @@
 
   $('#openQuickSearch').addEventListener('click', openQuickSearch);
   $('#quickSearchInput').addEventListener('input', event => renderQuickSearchResults(event.target.value));
-  $('#openWeeklyGoalDialog').addEventListener('click', () => {
+  function openWeeklyGoalSettings() {
     const savedGoal = normalizeWeeklyActivityGoal(data.weeklyActivityGoal)
       ?? normalizeWeeklyActivityGoal(localStorage.getItem(weeklyActivityGoalStorageKey()));
     $('#weeklyGoalInput').value = savedGoal ?? '';
     $('#saveWeeklyGoal').disabled = !$('#weeklyGoalInput').checkValidity();
     $('#weeklyGoalDialog').showModal();
     requestAnimationFrame(() => $('#weeklyGoalInput').focus());
-  });
+  }
+  $('#openWeeklyGoalDialog').addEventListener('click', openWeeklyGoalSettings);
   $('#weeklyGoalInput').addEventListener('input', event => {
     event.target.setCustomValidity('');
     $('#saveWeeklyGoal').disabled = !event.target.checkValidity();
@@ -109,7 +110,8 @@
     data.weeklyActivityGoal = goal;
     localStorage.setItem(weeklyActivityGoalStorageKey(), String(goal));
     $('#weeklyGoalDialog').close();
-    renderDashboard();
+    if (activeView === 'weekly-report') renderWeeklyReport();
+    else renderDashboard();
     persist();
     toast('Weekly application goal saved.');
   });
@@ -126,8 +128,8 @@
     $('#quickSearchModal').close();
     if (pageResult) {
       if (pageResult.dataset.quickPage === 'weekly-report') {
-        showView('dashboard');
-        openWeeklyReport();
+        showView('weekly-report');
+        $('#weeklyReportTitle').focus({ preventScroll: true });
       } else if (pageResult.dataset.quickPage === 'salary-calculator') {
         openWorkspaceCalculator();
       } else if (pageResult.dataset.quickPage === 'settings') {
@@ -164,14 +166,11 @@
     const target = event.target;
     const isTyping = target instanceof HTMLElement
       && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-    if ($('#weeklyReportModal').open && !isTyping && event.key === 'ArrowLeft') {
+    if (activeView === 'weekly-report' && !isTyping && !event.altKey && !event.ctrlKey && !event.metaKey
+      && !document.querySelector('dialog[open]') && (target === document.body || target === $('#weeklyReportTitle'))
+      && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
       event.preventDefault();
-      selectWeeklyReportWeek(weeklyReportOffset - 1);
-      return;
-    }
-    if ($('#weeklyReportModal').open && !isTyping && event.key === 'ArrowRight') {
-      event.preventDefault();
-      selectWeeklyReportWeek(weeklyReportOffset + 1);
+      selectWeeklyReportWeek(weeklyReportOffset + (event.key === 'ArrowLeft' ? -1 : 1));
       return;
     }
     if (isTyping || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return;

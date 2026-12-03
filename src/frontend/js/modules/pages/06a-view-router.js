@@ -31,11 +31,14 @@
 
   function renderCurrentView() {
     const viewName = typeof activeView !== 'undefined' ? activeView : (localStorage.getItem(ACTIVE_VIEW_KEY) || 'dashboard');
-    workspaceStore.activatePage(viewName);
+    workspaceStore.activatePage(viewName === 'weekly-report' ? 'dashboard' : viewName);
     switch (viewName) {
       case 'dashboard':
         renderClientDashboard();
         renderDashboard();
+        break;
+      case 'weekly-report':
+        renderWeeklyReport();
         break;
       case 'daily-task':
         renderDailyTasks();
@@ -126,7 +129,7 @@
     $$('.nav-count').forEach(count => count.classList.toggle('is-zero', Number(count.textContent) === 0));
   }
 
-  function showView(view, { updateUrl = true } = {}) {
+  function showView(view, { updateUrl = true, weekStart } = {}) {
     if (view === 'password') view = 'account';
     if (!APP_VIEW_SET.has(view)) view = 'dashboard';
     if (view === 'account' && !hasAccountSettingsAccess()) view = 'dashboard';
@@ -139,9 +142,15 @@
       openWorkspaceSettings();
       return;
     }
-    if (updateUrl && (window.location.pathname !== appViewPath(view) || window.location.search || window.location.hash)) {
-      window.history.pushState({ view }, '', appViewPath(view));
+    const isWeeklyReport = view === 'weekly-report';
+    if (isWeeklyReport && weekStart === undefined && !updateUrl) weekStart = weeklyReportStartFromPath(window.location.pathname);
+    const path = appViewPath(view, weekStart);
+    if (updateUrl && (window.location.pathname !== path || window.location.search || window.location.hash)) {
+      window.history.pushState({ view }, '', path);
+    } else if (isWeeklyReport && window.location.pathname !== path) {
+      window.history.replaceState({ view }, '', `${path}${window.location.search}${window.location.hash}`);
     }
+    const wasWeeklyReport = activeView === 'weekly-report';
     localStorage.setItem(ACTIVE_VIEW_KEY, view);
     activeView = view;
     updateInboxAttention();
@@ -161,10 +170,11 @@
     const labels = { dashboard: [activeDashboardTab === 'client' ? 'CLIENT WORKSPACE' : 'YOUR PIPELINE', activeDashboardTab === 'client' ? 'Client Dashboard' : 'Application Dashboard'], 'daily-task': ['', 'Daily Tasks'], applications: ['', 'Applications'], 'to-apply': ['APPLICATION PIPELINE', 'To Apply'], news: ['', 'News'], 'social-trends': ['', 'Social Trends'], hired: ['', 'Active Clients'], inbox: ['', 'Email'], documents: ['', 'Career Tools'], account: ['', 'Account'] };
     labels.wallet = ['', 'Wallet'];
     labels.subscriptions = ['', 'Account subscriptions'];
+    labels['weekly-report'] = ['', 'Weekly report'];
     $('#pageEyebrow').textContent = labels[view][0];
     $('#pageTitle').textContent = labels[view][1];
     $('#pageEyebrow').hidden = !labels[view][0];
-    $('#pageTitle').hidden = false;
+    $('#pageTitle').hidden = isWeeklyReport;
     $('#hiredCountLabel').hidden = view !== 'hired' || !showingHiredClientList;
     $('#hiredHeaderSummary').hidden = view !== 'hired' || !showingHiredClientList;
     $('#applicationWeekDate').hidden = view !== 'applications';
@@ -172,6 +182,7 @@
     $('#emailWeekDate').hidden = view !== 'inbox';
     $('#dailyTaskHeaderDate').hidden = view !== 'daily-task';
     $$('.view').forEach(panel => panel.classList.toggle('active', panel.dataset.viewPanel === view));
+    if (isWeeklyReport || wasWeeklyReport) watchWeeklyReportSections(isWeeklyReport);
     $$('.nav-link').forEach(link => {
       const isCurrentRoute = link.dataset.view === view;
       link.classList.toggle('active', isCurrentRoute);
@@ -189,7 +200,13 @@
     const gmailHeaderActions = $('#gmailHeaderActions');
     gmailHeaderActions?.classList.toggle('hidden', activeView !== 'inbox');
     closeMobileSidebar({ restoreFocus: window.matchMedia('(max-width: 720px)').matches });
-    window.scrollTo({ top: 0, behavior: view === 'inbox' ? 'instant' : 'smooth' });
+    window.scrollTo({ top: 0, behavior: view === 'inbox' || isWeeklyReport ? 'instant' : 'smooth' });
+    if (isWeeklyReport && window.location.hash) {
+      const anchor = window.location.hash.slice(1);
+      requestAnimationFrame(() => {
+        if (activeView === 'weekly-report') scrollToWeeklyReportSection(document.getElementById(anchor), 'instant');
+      });
+    }
     if (view === 'inbox') {
       const userId = currentUser?.id;
       requestAnimationFrame(() => requestAnimationFrame(() => {

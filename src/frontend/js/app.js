@@ -10,10 +10,13 @@
   const AUTH_PROVIDER_SESSION_KEY = 'jeff-va-auth-provider-v1';
   const AUTH_TAB_READY_KEY = 'jeff-va-auth-tab-ready-v1';
   const WORKSPACE_READY_NOTICE_KEY = 'jeff-va-workspace-ready-v1';
-  const APP_VIEWS = ['dashboard', 'daily-task', 'applications', 'to-apply', 'news', 'social-trends', 'hired', 'inbox', 'documents', 'subscriptions', 'wallet', 'account'];
+  const APP_VIEWS = ['dashboard', 'weekly-report', 'daily-task', 'applications', 'to-apply', 'news', 'social-trends', 'hired', 'inbox', 'documents', 'subscriptions', 'wallet', 'account'];
   const APP_VIEW_SET = new Set(APP_VIEWS);
-  const appViewPath = view => `/${APP_VIEW_SET.has(view) ? view : 'dashboard'}`;
+  const appViewPath = (view, weekStart) => view === 'weekly-report'
+    ? weeklyReportPath(weekStart)
+    : `/${APP_VIEW_SET.has(view) ? view : 'dashboard'}`;
   function appViewFromLocation() {
+    if (/^\/reports\/weekly(?:\/|$)/.test(window.location.pathname)) return 'weekly-report';
     const hashView = window.location.hash.slice(1);
     if (APP_VIEW_SET.has(hashView)) return hashView;
     const pathView = window.location.pathname.split('/').filter(Boolean).pop() || '';
@@ -21,6 +24,7 @@
   }
   const emptyData = () => ({ applications: [], toApply: [], dailyTasks: [], clientTasks: [], socialTrends: [], emails: [], deletedGmailIds: [], alerts: [], clearedNotificationKeys: [], onboardingSubmissionIds: [], emailTemplates: [], personalDocuments: [], invoices: [], scripts: [], workLinks: [], walletEntries: [], subscriptions: [], accountSignInHistory: [], weeklyActivityGoal: null });
   let supabaseClient = null;
+  let rememberedSupabaseAuth = null;
   let currentUser = null;
   let accountIdVisible = false;
   let activeAuthProvider = null;
@@ -104,6 +108,7 @@
   });
   const actionResultQueue = [];
   let actionResultAction = null;
+  let actionResultAccept = null;
   const actionResultModal = $('#emailActionResultModal');
   $('#emailActionResultAction')?.addEventListener('click', () => {
     const action = actionResultAction;
@@ -111,19 +116,22 @@
     action?.();
   });
   actionResultModal?.addEventListener('close', () => {
+    const accept = actionResultModal.returnValue === 'ok' ? actionResultAccept : null;
     actionResultAction = null;
+    actionResultAccept = null;
+    accept?.();
     const nextResult = actionResultQueue.shift();
     if (nextResult) setTimeout(() => showActionResult(nextResult), 0);
   });
 
-  function showActionResult({ title = 'Action complete', message = '', status = 'success', label = '', actionLabel = '', onAction = null, details = [], showCloseButton = true } = {}) {
+  function showActionResult({ title = 'Action complete', message = '', status = 'success', label = '', actionLabel = '', onAction = null, onAccept = null, details = [], showCloseButton = true } = {}) {
     const modal = $('#emailActionResultModal');
     if (!modal) {
       toast(message);
       return;
     }
     if (modal.open) {
-      actionResultQueue.push({ title, message, status, label, actionLabel, onAction, details, showCloseButton });
+      actionResultQueue.push({ title, message, status, label, actionLabel, onAction, onAccept, details, showCloseButton });
       return;
     }
     const isError = status === 'error';
@@ -178,9 +186,11 @@
     icon.setAttribute('aria-hidden', 'true');
     badge.replaceChildren(icon);
     actionResultAction = typeof onAction === 'function' ? onAction : null;
+    actionResultAccept = onAccept;
     const actionButton = $('#emailActionResultAction');
     actionButton.hidden = !actionResultAction;
     actionButton.textContent = actionLabel || 'Open';
+    modal.returnValue = '';
     modal.showModal();
     $('#emailActionResultAccept').focus();
   }
@@ -669,12 +679,12 @@
   function requireSupabase() {
     if (!supabaseConfigured()) throw new Error('Account sign-in is unavailable. Check the app configuration.');
     if (!supabaseClient) {
-      const rememberedAuth = createRememberedAuthStorage();
+      rememberedSupabaseAuth = createRememberedAuthStorage();
       supabaseClient = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
         auth: {
           persistSession: true,
-          storage: rememberedAuth.storage,
-          storageKey: rememberedAuth.storageKey,
+          storage: rememberedSupabaseAuth.storage,
+          storageKey: rememberedSupabaseAuth.storageKey,
           autoRefreshToken: true,
           detectSessionInUrl: true
         }
@@ -882,7 +892,7 @@
     dataReady = false;
     supabaseDataLoaded = false;
     setAuthenticated(true);
-    if (showOverview) showView('dashboard');
+    if (showOverview && activeView !== 'weekly-report') showView('dashboard');
     subscribeToAppState(user.id);
     if (!applyReminderTimer) applyReminderTimer = setInterval(() => {
       if (!currentUser) return;
@@ -905,17 +915,22 @@
     try {
       data = await waitForWorkspaceData(loadDataFromSupabase());
     } catch (error) {
+      if (currentUser?.id !== user.id) return;
       console.error('Could not load workspace data:', error);
       data = emptyData();
+      dataReady = false;
       supabaseDataLoaded = false;
-      dataReady = true;
+      await finishWelcomeTransition();
+      if (currentUser?.id !== user.id) return;
+      initializingUserId = null;
       showActionResult({
         title: 'Could not load workspace data',
-        message: `The request for your saved account data failed${error?.message ? `: ${error.message}` : '.'} Check the service connection and try again.`,
-        status: 'error'
+        message: `The request for your saved account data failed${error?.message ? `: ${error.message}` : '.'} Select OK to sign out, then sign in to try again.`,
+        status: 'error',
+        onAccept: () => {
+          if (currentUser?.id === user.id) void signOutWorkspace({ scope: 'local' });
+        }
       });
-      await finishWelcomeTransition();
-      initializingUserId = null;
       renderAll();
       renderAccountPage();
       return;
@@ -1051,9 +1066,10 @@
       || (callbackParams.has('access_token') && callbackParams.has('refresh_token'));
     const callbackKeys = ['error', 'error_description', 'access_token', 'refresh_token', 'code', 'type'];
     const hasCallbackParams = callbackKeys.some(key => callbackParams.has(key));
-    const callbackView = 'dashboard';
+    const reportWeek = callbackParams.get('report_week');
+    const callbackView = reportWeek && !isPasswordRecovery ? 'weekly-report' : 'dashboard';
     if (hasCallbackParams) {
-      window.history.replaceState({ view: callbackView }, document.title, appViewPath(callbackView));
+      window.history.replaceState({ view: callbackView }, document.title, appViewPath(callbackView, reportWeek));
     }
     if (callbackParams.get('error')) {
       const description = callbackParams.get('error_description') || callbackParams.get('error');
@@ -4570,11 +4586,14 @@
 
   function renderCurrentView() {
     const viewName = typeof activeView !== 'undefined' ? activeView : (localStorage.getItem(ACTIVE_VIEW_KEY) || 'dashboard');
-    workspaceStore.activatePage(viewName);
+    workspaceStore.activatePage(viewName === 'weekly-report' ? 'dashboard' : viewName);
     switch (viewName) {
       case 'dashboard':
         renderClientDashboard();
         renderDashboard();
+        break;
+      case 'weekly-report':
+        renderWeeklyReport();
         break;
       case 'daily-task':
         renderDailyTasks();
@@ -4665,7 +4684,7 @@
     $$('.nav-count').forEach(count => count.classList.toggle('is-zero', Number(count.textContent) === 0));
   }
 
-  function showView(view, { updateUrl = true } = {}) {
+  function showView(view, { updateUrl = true, weekStart } = {}) {
     if (view === 'password') view = 'account';
     if (!APP_VIEW_SET.has(view)) view = 'dashboard';
     if (view === 'account' && !hasAccountSettingsAccess()) view = 'dashboard';
@@ -4678,9 +4697,15 @@
       openWorkspaceSettings();
       return;
     }
-    if (updateUrl && (window.location.pathname !== appViewPath(view) || window.location.search || window.location.hash)) {
-      window.history.pushState({ view }, '', appViewPath(view));
+    const isWeeklyReport = view === 'weekly-report';
+    if (isWeeklyReport && weekStart === undefined && !updateUrl) weekStart = weeklyReportStartFromPath(window.location.pathname);
+    const path = appViewPath(view, weekStart);
+    if (updateUrl && (window.location.pathname !== path || window.location.search || window.location.hash)) {
+      window.history.pushState({ view }, '', path);
+    } else if (isWeeklyReport && window.location.pathname !== path) {
+      window.history.replaceState({ view }, '', `${path}${window.location.search}${window.location.hash}`);
     }
+    const wasWeeklyReport = activeView === 'weekly-report';
     localStorage.setItem(ACTIVE_VIEW_KEY, view);
     activeView = view;
     updateInboxAttention();
@@ -4700,10 +4725,11 @@
     const labels = { dashboard: [activeDashboardTab === 'client' ? 'CLIENT WORKSPACE' : 'YOUR PIPELINE', activeDashboardTab === 'client' ? 'Client Dashboard' : 'Application Dashboard'], 'daily-task': ['', 'Daily Tasks'], applications: ['', 'Applications'], 'to-apply': ['APPLICATION PIPELINE', 'To Apply'], news: ['', 'News'], 'social-trends': ['', 'Social Trends'], hired: ['', 'Active Clients'], inbox: ['', 'Email'], documents: ['', 'Career Tools'], account: ['', 'Account'] };
     labels.wallet = ['', 'Wallet'];
     labels.subscriptions = ['', 'Account subscriptions'];
+    labels['weekly-report'] = ['', 'Weekly report'];
     $('#pageEyebrow').textContent = labels[view][0];
     $('#pageTitle').textContent = labels[view][1];
     $('#pageEyebrow').hidden = !labels[view][0];
-    $('#pageTitle').hidden = false;
+    $('#pageTitle').hidden = isWeeklyReport;
     $('#hiredCountLabel').hidden = view !== 'hired' || !showingHiredClientList;
     $('#hiredHeaderSummary').hidden = view !== 'hired' || !showingHiredClientList;
     $('#applicationWeekDate').hidden = view !== 'applications';
@@ -4711,6 +4737,7 @@
     $('#emailWeekDate').hidden = view !== 'inbox';
     $('#dailyTaskHeaderDate').hidden = view !== 'daily-task';
     $$('.view').forEach(panel => panel.classList.toggle('active', panel.dataset.viewPanel === view));
+    if (isWeeklyReport || wasWeeklyReport) watchWeeklyReportSections(isWeeklyReport);
     $$('.nav-link').forEach(link => {
       const isCurrentRoute = link.dataset.view === view;
       link.classList.toggle('active', isCurrentRoute);
@@ -4728,7 +4755,13 @@
     const gmailHeaderActions = $('#gmailHeaderActions');
     gmailHeaderActions?.classList.toggle('hidden', activeView !== 'inbox');
     closeMobileSidebar({ restoreFocus: window.matchMedia('(max-width: 720px)').matches });
-    window.scrollTo({ top: 0, behavior: view === 'inbox' ? 'instant' : 'smooth' });
+    window.scrollTo({ top: 0, behavior: view === 'inbox' || isWeeklyReport ? 'instant' : 'smooth' });
+    if (isWeeklyReport && window.location.hash) {
+      const anchor = window.location.hash.slice(1);
+      requestAnimationFrame(() => {
+        if (activeView === 'weekly-report') scrollToWeeklyReportSection(document.getElementById(anchor), 'instant');
+      });
+    }
     if (view === 'inbox') {
       const userId = currentUser?.id;
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -9601,7 +9634,7 @@
       const { error } = await requireSupabase().auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/?auth_view=dashboard`,
+          redirectTo: `${window.location.origin}/?auth_view=dashboard${activeView === 'weekly-report' ? `&report_week=${weekRange(weeklyReportOffset).start}` : ''}`,
           scopes: GMAIL_SCOPE,
           queryParams: { access_type: 'offline', prompt: reconnectGmail ? 'select_account consent' : 'select_account' }
         }
@@ -10727,14 +10760,15 @@
 
   $('#openQuickSearch').addEventListener('click', openQuickSearch);
   $('#quickSearchInput').addEventListener('input', event => renderQuickSearchResults(event.target.value));
-  $('#openWeeklyGoalDialog').addEventListener('click', () => {
+  function openWeeklyGoalSettings() {
     const savedGoal = normalizeWeeklyActivityGoal(data.weeklyActivityGoal)
       ?? normalizeWeeklyActivityGoal(localStorage.getItem(weeklyActivityGoalStorageKey()));
     $('#weeklyGoalInput').value = savedGoal ?? '';
     $('#saveWeeklyGoal').disabled = !$('#weeklyGoalInput').checkValidity();
     $('#weeklyGoalDialog').showModal();
     requestAnimationFrame(() => $('#weeklyGoalInput').focus());
-  });
+  }
+  $('#openWeeklyGoalDialog').addEventListener('click', openWeeklyGoalSettings);
   $('#weeklyGoalInput').addEventListener('input', event => {
     event.target.setCustomValidity('');
     $('#saveWeeklyGoal').disabled = !event.target.checkValidity();
@@ -10754,7 +10788,8 @@
     data.weeklyActivityGoal = goal;
     localStorage.setItem(weeklyActivityGoalStorageKey(), String(goal));
     $('#weeklyGoalDialog').close();
-    renderDashboard();
+    if (activeView === 'weekly-report') renderWeeklyReport();
+    else renderDashboard();
     persist();
     toast('Weekly application goal saved.');
   });
@@ -10771,8 +10806,8 @@
     $('#quickSearchModal').close();
     if (pageResult) {
       if (pageResult.dataset.quickPage === 'weekly-report') {
-        showView('dashboard');
-        openWeeklyReport();
+        showView('weekly-report');
+        $('#weeklyReportTitle').focus({ preventScroll: true });
       } else if (pageResult.dataset.quickPage === 'salary-calculator') {
         openWorkspaceCalculator();
       } else if (pageResult.dataset.quickPage === 'settings') {
@@ -10809,14 +10844,11 @@
     const target = event.target;
     const isTyping = target instanceof HTMLElement
       && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-    if ($('#weeklyReportModal').open && !isTyping && event.key === 'ArrowLeft') {
+    if (activeView === 'weekly-report' && !isTyping && !event.altKey && !event.ctrlKey && !event.metaKey
+      && !document.querySelector('dialog[open]') && (target === document.body || target === $('#weeklyReportTitle'))
+      && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
       event.preventDefault();
-      selectWeeklyReportWeek(weeklyReportOffset - 1);
-      return;
-    }
-    if ($('#weeklyReportModal').open && !isTyping && event.key === 'ArrowRight') {
-      event.preventDefault();
-      selectWeeklyReportWeek(weeklyReportOffset + 1);
+      selectWeeklyReportWeek(weeklyReportOffset + (event.key === 'ArrowLeft' ? -1 : 1));
       return;
     }
     if (isTyping || event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return;
@@ -15260,6 +15292,9 @@
   let weeklyReportOffset = 0;
   let weeklyReportActivityFilter = 'all';
   let weeklyReportScrollFrame = 0;
+  let weeklyReportSectionObserver = null;
+  let weeklyReportPreviewTrigger = null;
+  let weeklyReportPreviewTimer = 0;
 
   function weekRange(offset = 0) {
     const end = new Date();
@@ -15280,6 +15315,22 @@
     const end = new Date(`${range.end}T12:00:00`);
     const format = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
     return `${format.format(start)} – ${format.format(end)}, ${end.getFullYear()}`;
+  }
+
+  function weeklyReportStartFromPath(path) {
+    return /^\/reports\/weekly\/([^/]+)\/?$/.exec(path)?.[1] || '';
+  }
+
+  function weeklyReportOffsetForStart(start) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '')) return 0;
+    const requested = new Date(`${start}T00:00:00Z`);
+    if (!Number.isFinite(requested.getTime()) || requested.toISOString().slice(0, 10) !== start || requested.getUTCDay() !== 1) return 0;
+    const current = Date.parse(`${weekRange().start}T00:00:00Z`);
+    return Math.min(0, (requested.getTime() - current) / (7 * 86400000));
+  }
+
+  function weeklyReportPath(start) {
+    return `/reports/weekly/${weekRange(weeklyReportOffsetForStart(start)).start}`;
   }
 
   function weeklyHistoryOffsets() {
@@ -15303,11 +15354,12 @@
   }
 
   function weeklyHistoryOptions() {
-    const options = weeklyHistoryOffsets().map(offset => {
+    const history = weeklyHistoryOffsets();
+    if (weeklyReportOffset < 0 && !history.includes(weeklyReportOffset)) history.push(weeklyReportOffset);
+    return [0, ...history].map(offset => {
       const range = weekRange(offset);
-      return `<option value="${offset}">${escapeHtml(weeklyRangeLabel(range).replace(' – ', ' to '))}</option>`;
+      return `<option value="${offset}">${escapeHtml(weeklyRangeLabel(range))}</option>`;
     }).join('');
-    return `<option value="0">This week · ${escapeHtml(weeklyRangeLabel(weekRange()))}</option>${options}`;
   }
 
   function isInWeeklyRange(value, range) {
@@ -15413,10 +15465,10 @@
     if (current == null || previous == null) return '<span class="weekly-report-change neutral">No baseline</span>';
     if (previous === 0) return current === 0
       ? '<span class="weekly-report-change neutral">No change</span>'
-      : '<span class="weekly-report-change positive" title="No activity in the previous week">↑ New</span>';
+      : '<span class="weekly-report-change neutral" title="No activity in the previous week">↑ New</span>';
     const change = Math.round(((current - previous) / previous) * 100);
     if (!change) return '<span class="weekly-report-change neutral">No change</span>';
-    const direction = change > 0 ? 'positive' : 'negative';
+    const direction = current === 0 ? 'neutral' : change > 0 ? 'positive' : 'negative';
     return `<span class="weekly-report-change ${direction}">${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% vs last week</span>`;
   }
 
@@ -15465,17 +15517,8 @@
       : weeklyEmptyRow('No applications this week yet.', 2);
   }
 
-  function renderWeeklyReport() {
-    const report = weeklyReportData();
-    const previousReport = weeklyReportData(weeklyReportOffset - 1);
-    $('#weeklyReportDate').textContent = weeklyRangeLabel(report.range);
-    $('#weeklyReportStatus').textContent = weeklyReportStatus(report);
-    $('#weeklyReportStatus').className = `weekly-report-status ${weeklyReportOffset < 0 ? 'past' : weeklyReportStatus(report) === 'Final' ? 'final' : 'in-progress'}`;
-    $('#showCurrentWeeklyReport').disabled = weeklyReportOffset === 0;
-    $('#nextWeeklyReport').disabled = weeklyReportOffset === 0;
-    $('#weeklyReportHistory').innerHTML = weeklyHistoryOptions();
-    $('#weeklyReportHistory').value = String(weeklyReportOffset);
-    const metricCards = [
+  function weeklyReportMetricCards(report, previousReport) {
+    return [
       weeklyStatCard('Applications', report.applications.length, previousReport.applications.length),
       weeklyStatCard('Application emails', report.applicationEmails.length, previousReport.applicationEmails.length),
       weeklyStatCard('Replies', report.replies.length, previousReport.replies.length),
@@ -15483,7 +15526,27 @@
       weeklyStatCard('Offers', report.offers.length, previousReport.offers.length, 'Applications submitted this week currently marked as Offer.'),
       weeklyStatCard('Response rate', report.responseRate == null ? '—' : `${report.responseRate}%`, previousReport.responseRate, 'Applications with an incoming reply divided by applications with a matched sent application email.', report.responseRate)
     ].join('');
-    $('#weeklyReportMetrics').innerHTML = metricCards;
+  }
+
+  function renderWeeklyReportStatus(element, report, offset) {
+    const status = weeklyReportStatus(report, offset);
+    element.textContent = offset < 0 ? 'Final' : status;
+    element.className = `weekly-report-status ${offset < 0 || status === 'Final' ? 'final' : 'in-progress'}`;
+  }
+
+  function renderWeeklyReport() {
+    weeklyReportOffset = weeklyReportOffsetForStart(weeklyReportStartFromPath(window.location.pathname));
+    const report = weeklyReportData();
+    const previousReport = weeklyReportData(weeklyReportOffset - 1);
+    $('#weeklyReportDate').textContent = weeklyRangeLabel(report.range);
+    renderWeeklyReportStatus($('#weeklyReportStatus'), report, weeklyReportOffset);
+    $('#showCurrentWeeklyReport').disabled = weeklyReportOffset === 0;
+    $('#nextWeeklyReport').disabled = weeklyReportOffset === 0;
+    $('#weeklyReportHistory').innerHTML = weeklyHistoryOptions();
+    $('#weeklyReportHistory').value = String(weeklyReportOffset);
+    const total = report.applications.length;
+    $('#weeklyReportSummary').textContent = total ? `You submitted ${plural(total, 'application')} this week.` : 'No applications this week.';
+    $('#weeklyReportMetrics').innerHTML = weeklyReportMetricCards(report, previousReport);
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const dailyCounts = weekdays.map((day, index) => {
       const date = new Date(`${report.range.start}T12:00:00`);
@@ -15493,8 +15556,16 @@
       return { day, key, count };
     });
     const dailyMax = Math.max(1, ...dailyCounts.map(item => item.count));
+    $('#weeklyReportDailyChart').classList.toggle('is-empty', dailyCounts.every(item => item.count === 0));
     $('#weeklyReportDailyChart').innerHTML = dailyCounts.map(item => `<div class="weekly-report-day" title="${escapeHtml(formatDate(item.key))}: ${plural(item.count, 'activity')}" aria-label="${escapeHtml(formatDate(item.key))}: ${plural(item.count, 'activity')}"><div class="weekly-report-day-track"><i style="height:${Math.max(item.count ? 8 : 0, (item.count / dailyMax) * 100)}%"></i></div><strong>${item.count}</strong><span>${item.day}</span></div>`).join('');
-    $('#weeklyReportGoals').innerHTML = '<p class="weekly-report-empty">Weekly goal tracking is not configured yet.</p>';
+    const goal = normalizeWeeklyActivityGoal(data.weeklyActivityGoal);
+    $('#weeklyReportGoals').innerHTML = weeklyReportOffset < 0
+      ? '<p class="weekly-report-empty">Weekly goals are only available for the current week.</p>'
+      : goal
+        ? `<p class="weekly-report-goal-progress"><strong>${total} of ${plural(goal, 'application')}</strong><progress value="${Math.min(total, goal)}" max="${goal}" aria-label="Weekly application goal progress"></progress></p>`
+        : '<p class="weekly-report-empty">Weekly goal tracking is not configured yet.</p>';
+    $('#weeklyReportSetGoal').hidden = weeklyReportOffset < 0;
+    $('#weeklyReportSetGoal').textContent = goal ? 'Edit weekly goals' : 'Set weekly goals';
     const outcomeMax = Math.max(1, ...report.outcomes.map(([, count]) => count));
     $('#weeklyReportChart').innerHTML = report.outcomes.length
       ? report.outcomes.map(([status, count]) => `<div class="weekly-report-stage"><div><span>${weeklyStatusBadge(status)}</span><strong>${count}</strong></div><i style="width:${(count / outcomeMax) * 100}%;--stage-color:${escapeHtml(STATUS_COLORS[status] || '#69717d')}"></i></div>`).join('')
@@ -15508,74 +15579,70 @@
       : '<p class="weekly-report-empty">No emails sent in this period.</p>';
     renderWeeklyReportDetails(report);
     renderWeeklyReportActivities(report);
-    requestAnimationFrame(() => observeWeeklyReportSections());
+    updateWeeklyReportActiveSection();
     return report;
-  }
-
-  function weeklyReportScrollContainer() {
-    const modal = $('#weeklyReportModal');
-    const form = $('.weekly-report-form', modal);
-    return form.scrollHeight > form.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(form).overflowY)
-      ? form
-      : modal;
   }
 
   function updateWeeklyReportActiveSection() {
     if (weeklyReportScrollFrame) return;
     weeklyReportScrollFrame = requestAnimationFrame(() => {
       weeklyReportScrollFrame = 0;
-      const modal = $('#weeklyReportModal');
-      if (!modal.open) return;
-      const scrollContainer = weeklyReportScrollContainer();
+      if (activeView !== 'weekly-report') return;
       const sections = $$('.weekly-report-section', $('#weeklyReportContent'));
-      if (!sections.length) return;
-      const containerTop = scrollContainer.getBoundingClientRect().top;
-      const headerHeight = $('.weekly-report-header').offsetHeight;
-      const navBottom = $('.weekly-report-nav').getBoundingClientRect().bottom;
-      modal.style.setProperty('--weekly-report-header-height', `${headerHeight}px`);
-      const activeLine = Math.max(containerTop + headerHeight, navBottom) + 12;
+      const nav = $('.weekly-report-nav');
+      const horizontal = !matchMedia('(min-width: 1024px)').matches;
+      const activeLine = horizontal ? Math.max(0, nav.getBoundingClientRect().bottom) + 16 : 28;
       let activeSection = sections[0];
       for (const section of sections) {
         if (section.getBoundingClientRect().top <= activeLine) activeSection = section;
         else break;
       }
-      if (scrollContainer.scrollTop + scrollContainer.clientHeight >= scrollContainer.scrollHeight - 2) {
-        activeSection = sections[sections.length - 1];
+      const viewport = document.scrollingElement;
+      const atEnd = viewport.scrollTop > 0 && viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 2;
+      if (atEnd) {
+        // Several short sections can share the last reachable scroll position.
+        const anchor = sections.find(section => `#${section.id}` === window.location.hash);
+        const anchorIsBelowScrollLimit = anchor && anchor.getBoundingClientRect().top >= activeLine - 16;
+        activeSection = anchorIsBelowScrollLimit ? anchor : sections[sections.length - 1];
       }
-      $$('.weekly-report-nav [data-report-target]').forEach(button => {
-        if (button.dataset.reportTarget === activeSection.id) button.setAttribute('aria-current', 'location');
-        else button.removeAttribute('aria-current');
+      $$('[data-report-target]', nav).forEach(link => {
+        if (link.dataset.reportTarget === activeSection.id) {
+          if (link.hasAttribute('aria-current')) return;
+          link.setAttribute('aria-current', 'location');
+          if (horizontal && !nav.contains(document.activeElement)) {
+            const bounds = nav.getBoundingClientRect();
+            const linkBounds = link.getBoundingClientRect();
+            if (linkBounds.left < bounds.left || linkBounds.right > bounds.right) {
+              nav.scrollLeft += linkBounds.left - bounds.left - (nav.clientWidth - linkBounds.width) / 2;
+            }
+          }
+        } else link.removeAttribute('aria-current');
       });
     });
   }
 
-  function observeWeeklyReportSections() {
-    const modal = $('#weeklyReportModal');
-    const form = $('.weekly-report-form', modal);
-    if (!modal.open) return;
-    modal.removeEventListener('scroll', updateWeeklyReportActiveSection);
-    form.removeEventListener('scroll', updateWeeklyReportActiveSection);
+  function watchWeeklyReportSections(enabled) {
+    weeklyReportSectionObserver?.disconnect();
+    window.removeEventListener('scroll', updateWeeklyReportActiveSection);
     window.removeEventListener('resize', updateWeeklyReportActiveSection);
-    modal.addEventListener('scroll', updateWeeklyReportActiveSection, { passive: true });
-    form.addEventListener('scroll', updateWeeklyReportActiveSection, { passive: true });
-    window.addEventListener('resize', updateWeeklyReportActiveSection, { passive: true });
+    if (!enabled) return;
+    if ('IntersectionObserver' in window) {
+      weeklyReportSectionObserver ||= new IntersectionObserver(updateWeeklyReportActiveSection, { rootMargin: '0px 0px -75% 0px' });
+      $$('.weekly-report-section', $('#weeklyReportContent')).forEach(section => weeklyReportSectionObserver.observe(section));
+    }
+    window.addEventListener('scroll', updateWeeklyReportActiveSection, { passive: true });
+    window.addEventListener('resize', updateWeeklyReportActiveSection);
     updateWeeklyReportActiveSection();
   }
 
-  function scrollToWeeklyReportSection(section) {
-    const scrollContainer = weeklyReportScrollContainer();
-    const navBottom = $('.weekly-report-nav').getBoundingClientRect().bottom;
-    const offset = section.getBoundingClientRect().top - navBottom - 8;
-    scrollContainer.scrollTo({
-      top: Math.max(0, scrollContainer.scrollTop + offset),
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    });
+  function scrollToWeeklyReportSection(section, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth') {
+    if (!section?.classList.contains('weekly-report-section')) return;
+    section.scrollIntoView({ block: 'start', behavior });
   }
 
   function selectWeeklyReportWeek(offset) {
-    weeklyReportOffset = Math.min(0, offset);
-    renderWeeklyReport();
-    weeklyReportScrollContainer().scrollTo({ top: 0, behavior: 'smooth' });
+    if (!Number.isInteger(offset) || offset > 0 || offset === weeklyReportOffset) return;
+    showView('weekly-report', { weekStart: weekRange(offset).start });
   }
 
   function weeklyCsvCell(value) {
@@ -15619,19 +15686,29 @@
     }
   }
 
-  function openWeeklyReport() {
-    weeklyReportOffset = 0;
-    renderWeeklyReport();
-    $('#weeklyReportModal').showModal();
-    requestAnimationFrame(() => observeWeeklyReportSections());
+  function openWeeklyReport(trigger = $('#openWeeklyReport')) {
+    const preview = $('#weeklyReportPreview');
+    if (preview.open) return;
+    const report = weeklyReportData(0);
+    weeklyReportPreviewTrigger = trigger?.getClientRects().length ? trigger : document.activeElement;
+    $('#weeklyReportPreviewDate').textContent = weeklyRangeLabel(report.range);
+    renderWeeklyReportStatus($('#weeklyReportPreviewStatus'), report, 0);
+    $('#weeklyReportPreviewMetrics').innerHTML = weeklyReportMetricCards(report, weeklyReportData(-1));
+    $('#weeklyReportPreviewLink').href = weeklyReportPath(report.range.start);
+    preview.showModal();
   }
 
   function renderWeeklyReportAvailability() {
     const range = weekRange();
     const reportKey = `${range.start}|${range.end}`;
-    if (!currentUser || !dataReady || !supabaseDataLoaded || localStorage.getItem(WEEKLY_REPORT_SEEN_KEY) === reportKey) return;
-    localStorage.setItem(WEEKLY_REPORT_SEEN_KEY, reportKey);
-    setTimeout(openWeeklyReport, 250);
+    if (activeView !== 'dashboard' || !currentUser || !dataReady || !supabaseDataLoaded || weeklyReportPreviewTimer
+      || localStorage.getItem(WEEKLY_REPORT_SEEN_KEY) === reportKey) return;
+    weeklyReportPreviewTimer = setTimeout(() => {
+      weeklyReportPreviewTimer = 0;
+      if (activeView !== 'dashboard' || !currentUser || !dataReady || document.querySelector('dialog[open]')) return;
+      localStorage.setItem(WEEKLY_REPORT_SEEN_KEY, reportKey);
+      openWeeklyReport();
+    }, 250);
   }
 
   function pdfRgb(hex) {
@@ -16118,8 +16195,36 @@
     });
   }
 
-  $('#openWeeklyReport').addEventListener('click', openWeeklyReport);
-  $('#weeklyReportHistory').innerHTML = weeklyHistoryOptions();
+  $('#openWeeklyReport').addEventListener('click', event => openWeeklyReport(event.currentTarget));
+  const weeklyReportPreview = $('#weeklyReportPreview');
+  weeklyReportPreview.addEventListener('click', event => {
+    if (event.target !== weeklyReportPreview) return;
+    const { top, right, bottom, left } = weeklyReportPreview.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) weeklyReportPreview.close();
+  });
+  weeklyReportPreview.addEventListener('close', () => {
+    const trigger = weeklyReportPreviewTrigger;
+    weeklyReportPreviewTrigger = null;
+    if (activeView === 'dashboard' && trigger?.getClientRects().length) trigger.focus({ preventScroll: true });
+  });
+  function isWeeklyReportLinkClick(event) {
+    return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+  }
+  $('#weeklyReportPreviewLink').addEventListener('click', event => {
+    if (!isWeeklyReportLinkClick(event)) return;
+    event.preventDefault();
+    weeklyReportPreview.close();
+    showView('weekly-report', { weekStart: weeklyReportStartFromPath(event.currentTarget.pathname) });
+    $('#weeklyReportTitle').focus({ preventScroll: true });
+  });
+  $('#weeklyReportDashboardLink').addEventListener('click', event => {
+    if (!isWeeklyReportLinkClick(event)) return;
+    event.preventDefault();
+    showView('dashboard');
+    const trigger = $('#openWeeklyReport');
+    (trigger.getClientRects().length ? trigger : $('#clientDashboardTab')).focus({ preventScroll: true });
+  });
+  $('#weeklyReportSetGoal').addEventListener('click', openWeeklyGoalSettings);
   $('#weeklyReportHistory').addEventListener('change', event => {
     selectWeeklyReportWeek(Number(event.target.value));
   });
@@ -16132,10 +16237,12 @@
   $('#showCurrentWeeklyReport').addEventListener('click', () => {
     selectWeeklyReportWeek(0);
   });
-  $$('.weekly-report-nav [data-report-target]').forEach(button => button.addEventListener('click', () => {
-    const section = $(`#${button.dataset.reportTarget}`);
-    if (!section) return;
-    button.setAttribute('aria-current', 'location');
+  $$('.weekly-report-nav [data-report-target]').forEach(link => link.addEventListener('click', event => {
+    if (!isWeeklyReportLinkClick(event)) return;
+    event.preventDefault();
+    const section = document.getElementById(link.dataset.reportTarget);
+    history.replaceState(history.state, '', link.href);
+    section.focus({ preventScroll: true });
     scrollToWeeklyReportSection(section);
     updateWeeklyReportActiveSection();
   }));
@@ -17434,7 +17541,7 @@
       saveButton.disabled = false;
     }
   });
-  $('#logoutButton')?.addEventListener('click', async () => {
+  async function signOutWorkspace({ scope = 'global' } = {}) {
     if(typeof browserDrafts!=='undefined')browserDrafts.signOut();
     startAuthTransition('Signing you out…', 'Ending your session securely.');
     if (gmailSyncTimer) {
@@ -17453,18 +17560,22 @@
     if (currentUser?.id) sessionStorage.removeItem(`${WORKSPACE_READY_NOTICE_KEY}:${currentUser.id}`);
     try {
       if (supabaseClient) {
-        const { error } = await supabaseClient.auth.signOut();
+        const { error } = await supabaseClient.auth.signOut({ scope });
         if (error) throw error;
       }
     } catch (error) {
       console.error(error);
       try {
-        if (supabaseClient) {
+        if (supabaseClient && scope !== 'local') {
           const { error: localSignOutError } = await supabaseClient.auth.signOut({ scope: 'local' });
-          if (localSignOutError) console.error('Could not clear the local Supabase session:', localSignOutError);
+          if (localSignOutError) throw localSignOutError;
         }
       } catch (localSignOutError) {
         console.error('Could not clear the local Supabase session:', localSignOutError);
+      } finally {
+        // The sign-out request can fail while the workspace is unreachable.
+        // Clear the remembered session so a reload still opens sign-in.
+        if (rememberedSupabaseAuth) rememberedSupabaseAuth.storage.removeItem(rememberedSupabaseAuth.storageKey);
       }
     }
     currentUser = null;
@@ -17494,7 +17605,8 @@
     await finishWelcomeTransition();
     setButtonLoading(loginSubmitButton, false);
     $('#loginUsername').focus();
-  });
+  }
+  $('#logoutButton')?.addEventListener('click', () => void signOutWorkspace());
 
   applicationDateFilter = '';
   $('#applicationDateFilter').value = applicationDateFilter;

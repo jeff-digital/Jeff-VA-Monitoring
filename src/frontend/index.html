@@ -5,22 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#171717" />
     <title>Jeff VA</title>
-    <link id="tabFavicon" rel="icon" type="image/png" href="images/tab.png" />
+    <link id="tabFavicon" rel="icon" type="image/png" href="/images/tab.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" />
-    <script src="js/theme.js?v=20261029-dark-mode-white-text"></script>
-    <link rel="stylesheet" href="css/styles.css?v=20261113-structure-cleanup" />
-    <link rel="stylesheet" href="css/login-layout.css?v=20261101" />
-    <link rel="stylesheet" href="css/responsive-layout.css?v=20261105-polished-settings" />
-    <link rel="stylesheet" href="css/modern-workspace.css?v=20261130-subscriptions-layout" />
+    <script src="/js/theme.js?v=20261029-dark-mode-white-text"></script>
+    <link rel="stylesheet" href="/css/styles.css?v=20261204-weekly-report-page" />
+    <link rel="stylesheet" href="/css/login-layout.css?v=20261101" />
+    <link rel="stylesheet" href="/css/responsive-layout.css?v=20261204-weekly-report-page" />
+    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261130-subscriptions-layout" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" />
   </head>
   <body class="workspace-starting">
     <section class="login-screen" id="loginScreen" aria-label="Jeff VA login" inert>
       <div class="login-form-panel">
       <div class="login-card">
-        <div class="login-brand"><span class="brand-mark" aria-hidden="true"><img src="images/tab.png" alt="" /></span><span>Jeff VA</span></div>
+        <div class="login-brand"><span class="brand-mark" aria-hidden="true"><img src="/images/tab.png" alt="" /></span><span>Jeff VA</span></div>
         <h1>Welcome back</h1>
         <p class="login-system-name">Management System | Jeff VA</p>
         <form id="loginForm" class="login-form" novalidate>
@@ -35,7 +35,7 @@
       </div>
       <aside class="login-identity-panel" aria-label="Jeff VA Monitoring">
         <div class="login-identity">
-          <img class="login-identity-logo" src="images/tab.png" width="280" height="280" alt="JA logo" />
+          <img class="login-identity-logo" src="/images/tab.png" width="280" height="280" alt="JA logo" />
           <p class="login-identity-name">Jeff VA Monitoring</p>
           <p class="login-identity-description">Your job search and client work.<br />One workspace.</p>
         </div>
@@ -55,7 +55,7 @@
       <aside class="sidebar" id="mainSidebar" inert aria-label="Main navigation" aria-hidden="false">
         <div class="sidebar-brand-row">
           <a class="brand" href="/dashboard" aria-label="Jeff VA home">
-          <span class="brand-mark" aria-hidden="true"><img src="images/tab.png" alt="" /></span>
+          <span class="brand-mark" aria-hidden="true"><img src="/images/tab.png" alt="" /></span>
             <span class="brand-label">Jeff VA</span>
           </a>
           <button class="sidebar-toggle" type="button" id="desktopSidebarToggle" aria-label="Minimize sidebar" aria-expanded="true">‹</button>
@@ -376,6 +376,117 @@
             </section>
           </div>
           </section>
+        </section>
+
+        <!-- Weekly report page -->
+        <section class="view weekly-report-page" id="weeklyReportView" data-view-panel="weekly-report" data-page="weekly-report" aria-labelledby="weeklyReportTitle">
+          <nav class="weekly-report-breadcrumb" aria-label="Breadcrumb"><a href="/dashboard" id="weeklyReportDashboardLink">Dashboard</a><span aria-hidden="true">/</span><span aria-current="page">Weekly report</span></nav>
+          <header class="weekly-report-header">
+            <div class="weekly-report-header-title">
+              <p class="eyebrow">WEEKLY REPORT</p>
+              <h1 id="weeklyReportTitle" tabindex="-1">Weekly report</h1>
+              <div class="weekly-report-header-meta"><p class="weekly-report-date" id="weeklyReportDate"></p><span class="weekly-report-status" id="weeklyReportStatus" role="status"></span></div>
+            </div>
+            <div class="weekly-report-header-actions">
+              <div class="weekly-report-week-controls" role="group" aria-label="Report week">
+                <button class="icon-button" type="button" id="previousWeeklyReport" aria-label="View previous week" title="View previous week">‹</button>
+                <button class="icon-button" type="button" id="nextWeeklyReport" aria-label="View next week" title="View next week">›</button>
+                <label class="sr-only" for="weeklyReportHistory">Choose report week</label>
+                <select id="weeklyReportHistory" aria-label="Choose report week"><option value="0">This week</option></select>
+                <button class="button button-secondary" type="button" id="showCurrentWeeklyReport">Current week</button>
+              </div>
+              <div class="weekly-report-download-menu" id="weeklyReportDownloadMenu">
+                <button class="button button-secondary" type="button" id="weeklyReportDownloadMenuButton" aria-haspopup="menu" aria-expanded="false" aria-controls="weeklyReportDownloadOptions">Download</button>
+                <div class="weekly-report-download-options" id="weeklyReportDownloadOptions" role="menu" hidden>
+                  <button type="button" role="menuitem" data-report-download="pdf" id="downloadWeeklyReport">Download PDF</button>
+                  <button type="button" role="menuitem" data-report-download="all-weeks-pdf" id="downloadAllWeeksPdf">Download all weeks as PDF</button>
+                  <button type="button" role="menuitem" data-report-download="csv">Download this week as CSV</button>
+                  <button type="button" role="menuitem" data-report-download="all-weeks">Download all weeks as CSV</button>
+                </div>
+              </div>
+            </div>
+          </header>
+          <div class="weekly-report-layout">
+            <nav class="weekly-report-nav" aria-label="Weekly report sections">
+              <a href="#weeklyReportOverview" data-report-target="weeklyReportOverview" aria-current="location">Overview</a>
+              <a href="#weeklyReportApplications" data-report-target="weeklyReportApplications">Applications</a>
+              <a href="#weeklyReportEmails" data-report-target="weeklyReportEmails">Emails</a>
+              <a href="#weeklyReportInterviews" data-report-target="weeklyReportInterviews">Interviews</a>
+              <a href="#weeklyReportFollowUps" data-report-target="weeklyReportFollowUps">Follow-ups</a>
+              <a href="#weeklyReportSources" data-report-target="weeklyReportSources">Sources</a>
+              <a href="#weeklyReportNotes" data-report-target="weeklyReportNotes">Notes</a>
+            </nav>
+            <div class="weekly-report-content" id="weeklyReportContent">
+              <section class="weekly-report-section" id="weeklyReportOverview" tabindex="-1" aria-labelledby="weeklyReportOverviewTitle">
+                <div class="weekly-report-section-title"><h2 id="weeklyReportOverviewTitle">Your week at a glance</h2></div>
+                <p class="weekly-report-summary" id="weeklyReportSummary"></p>
+                <div class="weekly-report-metrics" id="weeklyReportMetrics"></div>
+                <div class="weekly-report-overview-grid weekly-report-overview-wide">
+                  <section class="weekly-report-card">
+                    <div class="weekly-report-section-heading"><h3>Weekly goals</h3><span>Progress this week</span></div>
+                    <div id="weeklyReportGoals"></div>
+                    <button class="text-button" type="button" id="weeklyReportSetGoal">Set weekly goals</button>
+                  </section>
+                  <section class="weekly-report-card">
+                    <div class="weekly-report-section-heading"><h3>Activity by day</h3><span>Applications and related activity</span></div>
+                    <div class="weekly-report-daily-chart" id="weeklyReportDailyChart" role="img" aria-label="Daily activity chart"></div>
+                  </section>
+                </div>
+                <div class="weekly-report-overview-grid">
+                  <section class="weekly-report-card">
+                    <div class="weekly-report-section-heading"><h3>Pipeline outcomes</h3><span>Applications submitted this week</span></div>
+                    <div class="weekly-report-chart" id="weeklyReportChart" aria-label="Pipeline outcome counts"></div>
+                  </section>
+                  <section class="weekly-report-card">
+                    <div class="weekly-report-section-heading"><h3>Source effectiveness</h3><span>Applications and replies</span></div>
+                    <div class="weekly-report-source-list" id="weeklyReportSourceEffectiveness"></div>
+                  </section>
+                </div>
+                <section class="weekly-report-detail-section">
+                  <div class="weekly-report-section-heading"><h3>Outcomes</h3><span id="weeklyReportOutcomeCount"></span></div>
+                  <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Status</th><th scope="col" class="numeric">Applications</th></tr></thead><tbody id="weeklyReportOutcomes"></tbody></table></div>
+                </section>
+                <section class="weekly-report-detail-section">
+                  <div class="weekly-report-section-heading"><h3>Activity log</h3><span id="weeklyReportActivityCount"></span></div>
+                  <div class="weekly-report-filter-chips" id="weeklyReportActivityFilters" aria-label="Filter activity log">
+                    <button type="button" class="active" data-activity-filter="all" aria-pressed="true">All</button>
+                    <button type="button" data-activity-filter="Application" aria-pressed="false">Applications</button>
+                    <button type="button" data-activity-filter="Email" aria-pressed="false">Emails</button>
+                    <button type="button" data-activity-filter="Interview" aria-pressed="false">Interviews</button>
+                    <button type="button" data-activity-filter="Follow-up" aria-pressed="false">Follow-ups</button>
+                  </div>
+                  <div class="weekly-report-table-wrap"><table class="weekly-report-table weekly-report-activity-table"><thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Company</th><th scope="col">Platform</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportActivities"></tbody></table></div>
+                </section>
+              </section>
+              <section class="weekly-report-section" id="weeklyReportApplications" tabindex="-1" aria-labelledby="weeklyReportApplicationsTitle">
+                <div class="weekly-report-section-title"><h2 id="weeklyReportApplicationsTitle">Applications</h2></div>
+                <div class="weekly-report-section-heading"><span id="weeklyReportApplicationCount"></span></div>
+                <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Date</th><th scope="col">Company</th><th scope="col">Platform</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportApplicationRows"></tbody></table></div>
+              </section>
+              <section class="weekly-report-section" id="weeklyReportEmails" tabindex="-1" aria-labelledby="weeklyReportEmailsTitle">
+                <div class="weekly-report-section-title"><h2 id="weeklyReportEmailsTitle">Emails</h2></div>
+                <div class="weekly-report-section-heading"><span>Sent <strong id="weeklyReportEmailTotal"></strong></span><span>Replies <strong id="weeklyReportReplyTotal"></strong></span></div>
+                <div class="weekly-report-email-list" id="weeklyReportEmailBreakdown"></div>
+                <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Company</th><th scope="col">Subject</th></tr></thead><tbody id="weeklyReportEmailRows"></tbody></table></div>
+              </section>
+              <section class="weekly-report-section" id="weeklyReportInterviews" tabindex="-1" aria-labelledby="weeklyReportInterviewsTitle">
+                <div class="weekly-report-section-title"><h2 id="weeklyReportInterviewsTitle">Interviews</h2></div>
+                <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Date</th><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportInterviewRows"></tbody></table></div>
+              </section>
+              <section class="weekly-report-section" id="weeklyReportFollowUps" tabindex="-1" aria-labelledby="weeklyReportFollowUpsTitle">
+                <div class="weekly-report-section-title"><h2 id="weeklyReportFollowUpsTitle">Follow-ups</h2></div>
+                <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Due date</th><th scope="col">Company</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportFollowUpRows"></tbody></table></div>
+              </section>
+              <section class="weekly-report-section" id="weeklyReportSources" tabindex="-1" aria-labelledby="weeklyReportSourcesTitle">
+                <div class="weekly-report-section-title"><h2 id="weeklyReportSourcesTitle">Sources</h2></div>
+                <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Platform</th><th scope="col" class="numeric">Applications</th><th scope="col" class="numeric">Replied</th><th scope="col" class="numeric">Reply rate</th></tr></thead><tbody id="weeklyReportSourceRows"></tbody></table></div>
+              </section>
+              <section class="weekly-report-section" id="weeklyReportNotes" tabindex="-1" aria-labelledby="weeklyReportNotesTitle">
+                <div class="weekly-report-section-title"><h2 id="weeklyReportNotesTitle">Application notes</h2></div>
+                <div class="weekly-report-notes-list" id="weeklyReportNotesList"></div>
+              </section>
+            </div>
+          </div>
         </section>
 
         <!-- Daily tasks page -->
@@ -1484,119 +1595,15 @@
       </form>
     </dialog>
 
-    <!-- Weekly report dialogs -->
-    <dialog class="modal weekly-report-modal" id="weeklyReportModal" aria-labelledby="weeklyReportTitle">
-      <form method="dialog" class="weekly-report-form">
-        <header class="weekly-report-header">
-          <div class="weekly-report-header-title">
-            <p class="eyebrow">WEEKLY REPORT</p>
-            <h2 id="weeklyReportTitle">Weekly report</h2>
-            <p class="weekly-report-date" id="weeklyReportDate"></p>
-          </div>
-          <span class="weekly-report-status" id="weeklyReportStatus" role="status"></span>
-          <div class="weekly-report-week-controls" aria-label="Report week">
-            <button class="icon-button" type="button" id="previousWeeklyReport" aria-label="View previous week" title="View previous week">‹</button>
-            <button class="icon-button" type="button" id="nextWeeklyReport" aria-label="View next week" title="View next week">›</button>
-            <label class="sr-only" for="weeklyReportHistory">Choose report week</label>
-            <select id="weeklyReportHistory" aria-label="Choose report week"><option value="0">This week</option></select>
-            <button class="button button-secondary" type="button" id="showCurrentWeeklyReport">Current week</button>
-          </div>
-          <div class="weekly-report-download-menu" id="weeklyReportDownloadMenu">
-            <button class="button button-secondary" type="button" id="weeklyReportDownloadMenuButton" aria-haspopup="menu" aria-expanded="false" aria-controls="weeklyReportDownloadOptions">Download</button>
-            <div class="weekly-report-download-options" id="weeklyReportDownloadOptions" role="menu" hidden>
-              <button type="button" role="menuitem" data-report-download="pdf" id="downloadWeeklyReport">Download PDF</button>
-              <button type="button" role="menuitem" data-report-download="all-weeks-pdf" id="downloadAllWeeksPdf">Download all weeks as PDF</button>
-              <button type="button" role="menuitem" data-report-download="csv">Download this week as CSV</button>
-              <button type="button" role="menuitem" data-report-download="all-weeks">Download all weeks as CSV</button>
-            </div>
-          </div>
-          <button class="icon-button weekly-report-close" value="cancel" type="submit" aria-label="Close weekly report" title="Close">×</button>
-        </header>
-        <nav class="weekly-report-nav" aria-label="Weekly report sections">
-          <button type="button" data-report-target="weeklyReportOverview" aria-current="location">Overview</button>
-          <button type="button" data-report-target="weeklyReportApplications">Applications</button>
-          <button type="button" data-report-target="weeklyReportEmails">Emails</button>
-          <button type="button" data-report-target="weeklyReportInterviews">Interviews</button>
-          <button type="button" data-report-target="weeklyReportFollowUps">Follow-ups</button>
-          <button type="button" data-report-target="weeklyReportSources">Sources</button>
-          <button type="button" data-report-target="weeklyReportNotes">Notes</button>
-        </nav>
-        <div class="weekly-report-content" id="weeklyReportContent">
-          <section class="weekly-report-section" id="weeklyReportOverview" aria-labelledby="weeklyReportOverviewTitle">
-            <div class="weekly-report-section-title"><p class="eyebrow">OVERVIEW</p><h3 id="weeklyReportOverviewTitle">Your week at a glance</h3></div>
-            <div class="weekly-report-metrics" id="weeklyReportMetrics"></div>
-            <div class="weekly-report-overview-grid">
-              <section class="weekly-report-card">
-                <div class="weekly-report-section-heading"><h4>Weekly goals</h4><span>Progress this week</span></div>
-                <div id="weeklyReportGoals"></div>
-              </section>
-              <section class="weekly-report-card">
-                <div class="weekly-report-section-heading"><h4>Activity by day</h4><span>Applications and related activity</span></div>
-                <div class="weekly-report-daily-chart" id="weeklyReportDailyChart" role="img" aria-label="Daily activity chart"></div>
-              </section>
-            </div>
-            <div class="weekly-report-overview-grid">
-              <section class="weekly-report-card">
-                <div class="weekly-report-section-heading"><h4>Pipeline outcomes</h4><span>Applications submitted this week</span></div>
-                <div class="weekly-report-chart" id="weeklyReportChart" aria-label="Pipeline outcome counts"></div>
-              </section>
-              <section class="weekly-report-card">
-                <div class="weekly-report-section-heading"><h4>Source effectiveness</h4><span>Applications and replies</span></div>
-                <div class="weekly-report-source-list" id="weeklyReportSourceEffectiveness"></div>
-              </section>
-            </div>
-            <section class="weekly-report-detail-section">
-              <div class="weekly-report-section-heading"><h4>Outcomes</h4><span id="weeklyReportOutcomeCount"></span></div>
-              <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Status</th><th scope="col" class="numeric">Applications</th></tr></thead><tbody id="weeklyReportOutcomes"></tbody></table></div>
-            </section>
-            <section class="weekly-report-detail-section">
-              <div class="weekly-report-section-heading"><h4>Activity log</h4><span id="weeklyReportActivityCount"></span></div>
-              <div class="weekly-report-filter-chips" id="weeklyReportActivityFilters" aria-label="Filter activity log">
-                <button type="button" class="active" data-activity-filter="all" aria-pressed="true">All</button>
-                <button type="button" data-activity-filter="Application" aria-pressed="false">Applications</button>
-                <button type="button" data-activity-filter="Email" aria-pressed="false">Emails</button>
-                <button type="button" data-activity-filter="Interview" aria-pressed="false">Interviews</button>
-                <button type="button" data-activity-filter="Follow-up" aria-pressed="false">Follow-ups</button>
-              </div>
-              <div class="weekly-report-table-wrap"><table class="weekly-report-table weekly-report-activity-table"><thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Company</th><th scope="col">Platform</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportActivities"></tbody></table></div>
-            </section>
-          </section>
-          <section class="weekly-report-section" id="weeklyReportApplications" aria-labelledby="weeklyReportApplicationsTitle">
-            <div class="weekly-report-section-title"><p class="eyebrow">PIPELINE</p><h3 id="weeklyReportApplicationsTitle">Applications</h3></div>
-            <div class="weekly-report-section-heading"><span id="weeklyReportApplicationCount"></span></div>
-            <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Date</th><th scope="col">Company</th><th scope="col">Platform</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportApplicationRows"></tbody></table></div>
-          </section>
-          <section class="weekly-report-section" id="weeklyReportEmails" aria-labelledby="weeklyReportEmailsTitle">
-            <div class="weekly-report-section-title"><p class="eyebrow">COMMUNICATION</p><h3 id="weeklyReportEmailsTitle">Emails</h3></div>
-            <div class="weekly-report-section-heading"><span>Sent <strong id="weeklyReportEmailTotal"></strong></span><span>Replies <strong id="weeklyReportReplyTotal"></strong></span></div>
-            <div class="weekly-report-email-list" id="weeklyReportEmailBreakdown"></div>
-            <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Company</th><th scope="col">Subject</th></tr></thead><tbody id="weeklyReportEmailRows"></tbody></table></div>
-          </section>
-          <section class="weekly-report-section" id="weeklyReportInterviews" aria-labelledby="weeklyReportInterviewsTitle">
-            <div class="weekly-report-section-title"><p class="eyebrow">SCHEDULE</p><h3 id="weeklyReportInterviewsTitle">Interviews</h3></div>
-            <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Date</th><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportInterviewRows"></tbody></table></div>
-          </section>
-          <section class="weekly-report-section" id="weeklyReportFollowUps" aria-labelledby="weeklyReportFollowUpsTitle">
-            <div class="weekly-report-section-title"><p class="eyebrow">REMINDERS</p><h3 id="weeklyReportFollowUpsTitle">Follow-ups</h3></div>
-            <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Due date</th><th scope="col">Company</th><th scope="col">Status</th></tr></thead><tbody id="weeklyReportFollowUpRows"></tbody></table></div>
-          </section>
-          <section class="weekly-report-section" id="weeklyReportSources" aria-labelledby="weeklyReportSourcesTitle">
-            <div class="weekly-report-section-title"><p class="eyebrow">DISCOVERY</p><h3 id="weeklyReportSourcesTitle">Sources</h3></div>
-            <div class="weekly-report-table-wrap"><table class="weekly-report-table"><thead><tr><th scope="col">Platform</th><th scope="col" class="numeric">Applications</th><th scope="col" class="numeric">Replied</th><th scope="col" class="numeric">Reply rate</th></tr></thead><tbody id="weeklyReportSourceRows"></tbody></table></div>
-          </section>
-          <section class="weekly-report-section" id="weeklyReportNotes" aria-labelledby="weeklyReportNotesTitle">
-            <div class="weekly-report-section-title"><p class="eyebrow">NOTES</p><h3 id="weeklyReportNotesTitle">Application notes</h3></div>
-            <div class="weekly-report-notes-list" id="weeklyReportNotesList"></div>
-          </section>
-        </div>
-      </form>
-    </dialog>
-
-    <dialog class="modal small-modal" id="weeklyReportDownloadConfirmation" aria-labelledby="weeklyReportDownloadTitle">
+    <!-- Weekly report preview -->
+    <dialog class="modal weekly-report-preview" id="weeklyReportPreview" aria-labelledby="weeklyReportPreviewTitle" aria-describedby="weeklyReportPreviewDate">
       <form method="dialog">
-        <div class="modal-heading"><div><p class="eyebrow">WEEKLY REPORT</p><h2 id="weeklyReportDownloadTitle">Download PDF report?</h2></div></div>
-        <p class="settings-copy">This downloads a PDF snapshot of the current weekly report as you see it on screen.</p>
-        <div class="modal-actions"><button class="button button-secondary" value="cancel" type="submit">Cancel</button><button class="button button-primary" type="button" id="confirmWeeklyReportDownload">Download report</button></div>
+        <header class="weekly-report-preview-header">
+          <div><h2 id="weeklyReportPreviewTitle">Weekly report</h2><div class="weekly-report-header-meta"><p class="weekly-report-date" id="weeklyReportPreviewDate"></p><span class="weekly-report-status" id="weeklyReportPreviewStatus"></span></div></div>
+          <button class="icon-button" type="submit" value="cancel" aria-label="Close weekly report preview">×</button>
+        </header>
+        <div class="weekly-report-metrics" id="weeklyReportPreviewMetrics"></div>
+        <div class="weekly-report-preview-actions"><a class="button button-primary" id="weeklyReportPreviewLink" href="/reports/weekly">View full report</a></div>
       </form>
     </dialog>
 
@@ -2037,11 +2044,11 @@
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js" integrity="sha384-4xaIisuLEy2lo2HkB2C4rEf7v8jbTb2kuogX6TkuEt9feTWKBSFSOzsqNNbV+sKh" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js" integrity="sha384-8NWE3bZDrmRI4IePMoQaEoLhAQ1MmRMJkdNgnGiHRFanTqsFKr0TmK6aSZvFJ/PO" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
-    <script src="js/gmail-config.js"></script>
-    <script src="js/supabase-config.js"></script>
-    <script src="js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
-    <script src="js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
-    <script src="js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
-    <script src="js/app.js?v=20261130-subscription-delivery"></script>
+    <script src="/js/gmail-config.js"></script>
+    <script src="/js/supabase-config.js"></script>
+    <script src="/js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
+    <script src="/js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
+    <script src="/js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
+    <script src="/js/app.js?v=20261204-weekly-report-page"></script>
   </body>
 </html>

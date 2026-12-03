@@ -1,0 +1,181 @@
+// Exercise the built-in router and report view with sample workspace data.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('../android/design-preview/node_modules/@playwright/test');
+
+const root = path.resolve(__dirname, '../src/frontend');
+const origin = 'https://weekly-report.test';
+const current = '/reports/weekly/2026-11-30';
+const previous = '/reports/weekly/2026-11-23';
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+const pdfFixture = process.env.JEFF_VA_JSPDF_PATH || path.resolve(__dirname, '../.codex-remote-attachments/invoice-review/node_modules/.pnpm/jspdf@4.2.1/node_modules/jspdf/dist/jspdf.umd.min.js');
+
+(async () => {
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  try {
+    const page = await browser.newPage({ timezoneId: 'Asia/Manila', reducedMotion: 'reduce' });
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.clock.setFixedTime(new Date('2026-12-04T02:00:00Z'));
+    await page.addInitScript(() => {
+      localStorage.setItem('jeff-va-weekly-report-seen-v1', '2026-11-30|2026-12-04');
+      const user = { id: 'test-owner', email: 'owner@example.test', app_metadata: { provider: 'email' }, user_metadata: {} };
+      const session = { user, access_token: 'test-session' };
+      window.supabase = { createClient: () => ({
+        auth: {
+          getSession: async () => ({ data: { session } }),
+          onAuthStateChange() {}
+        },
+        channel() { return { on() { return this; }, subscribe() { return this; } }; },
+        removeChannel() {}
+      }) };
+    });
+    let records = {};
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname === '/npm/jspdf@4.2.1/dist/jspdf.umd.min.js' && fs.existsSync(pdfFixture)) {
+        return route.fulfill({ path: pdfFixture, contentType: 'text/javascript', headers: { 'access-control-allow-origin': origin } });
+      }
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === '/api/workspace') return route.fulfill({ json: { backend: 'd1', data: records, revision: 'test-revision' } });
+      if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { configured: false } });
+      const asset = url.pathname === '/' || url.pathname === '/dashboard' || url.pathname.startsWith('/reports/weekly')
+        ? path.join(root, 'index.html') : path.resolve(root, '.' + url.pathname);
+      if (!fs.existsSync(asset) || !fs.statSync(asset).isFile()) return route.abort();
+      return route.fulfill({ path: asset, contentType: types[path.extname(asset)] || 'application/octet-stream' });
+    });
+
+    const go = async url => {
+      await page.goto(origin + url);
+      await page.waitForSelector('body.authenticated:not(.workspace-starting)');
+    };
+    await go('/reports/weekly');
+    assert.equal(new URL(page.url()).pathname, current);
+    assert.equal(await page.locator('#weeklyReportSummary').textContent(), 'No applications this week.');
+    assert.equal(await page.locator('#weeklyReportDailyChart .weekly-report-day-track').first().evaluate(node => node.getBoundingClientRect().height), 4);
+    assert.equal(await page.locator('#weeklyReportMetrics .weekly-report-stat-card').count(), 6);
+
+    records = {
+      weeklyActivityGoal: 6,
+      applications: [
+        { id: 'current', clientName: 'Current Studio', role: 'Designer', appliedDate: '2026-12-02', interviewDate: '2026-12-04', followUpDate: '2026-12-04', status: 'Offer', platform: 'Direct client', notes: 'Discuss handoff.' },
+        { id: 'past', clientName: 'Earlier Studio', role: 'Assistant', appliedDate: '2026-11-24', status: 'Applied', platform: 'Direct client' }
+      ]
+    };
+    await go('/reports/weekly/2026-11-31');
+    assert.equal(new URL(page.url()).pathname, current);
+    assert.match(await page.locator('#weeklyReportSummary').textContent(), /submitted 1 application/);
+    assert.equal(await page.locator('#weeklyReportDailyChart .weekly-report-day-track').first().evaluate(node => node.getBoundingClientRect().height), 90);
+    assert.match(await page.locator('#weeklyReportGoals').textContent(), /1 of 6 applications/);
+    for (const [width, columns] of [[1440, 6], [1024, 3], [768, 3], [400, 2]]) {
+      await page.setViewportSize({ width, height: 820 });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      const layout = await page.evaluate(() => {
+        const nav = document.querySelector('.weekly-report-nav');
+        const select = document.querySelector('#weeklyReportHistory');
+        const canvas = document.createElement('canvas').getContext('2d');
+        const style = getComputedStyle(select);
+        canvas.font = style.font || '12px Inter';
+        return {
+          fits: document.scrollingElement.scrollWidth <= innerWidth,
+          columns: getComputedStyle(document.querySelector('#weeklyReportMetrics')).gridTemplateColumns.split(' ').length,
+          nav: getComputedStyle(nav).flexDirection,
+          selectFits: select.clientWidth >= canvas.measureText(select.selectedOptions[0].text).width + 34
+        };
+      });
+      assert.deepEqual(layout, { fits: true, columns, nav: width >= 1024 ? 'column' : 'row', selectFits: true }, `Layout at ${width}px`);
+      await page.locator('.weekly-report-nav a[href="#weeklyReportEmails"]').click();
+      await page.waitForFunction(() => document.querySelector('.weekly-report-nav [aria-current]').dataset.reportTarget === 'weeklyReportEmails').catch(async error => {
+        const layout = await page.evaluate(() => ({
+          y: scrollY, max: document.scrollingElement.scrollHeight - innerHeight,
+          active: document.querySelector('.weekly-report-nav [aria-current]')?.dataset.reportTarget,
+          section: document.querySelector('#weeklyReportEmails').getBoundingClientRect().top,
+          nav: document.querySelector('.weekly-report-nav').getBoundingClientRect().top
+        }));
+        throw new Error(`Section highlight at ${width}px: ${JSON.stringify(layout)}`, { cause: error });
+      });
+      const sticky = await page.locator('.weekly-report-nav').evaluate(nav => nav.getBoundingClientRect().top);
+      assert.ok(Math.abs(sticky - (width >= 1024 ? 12 : 0)) < 2, `Sticky navigation at ${width}px (${sticky})`);
+    }
+    await page.evaluate(() => window.scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' }));
+    await page.waitForFunction(() => document.querySelector('.weekly-report-nav [aria-current]').dataset.reportTarget === 'weeklyReportNotes');
+    const lightSurface = await page.locator('.weekly-report-nav').evaluate(node => getComputedStyle(node).backgroundColor);
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    assert.notEqual(await page.locator('.weekly-report-nav').evaluate(node => getComputedStyle(node).backgroundColor), lightSurface);
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+
+    await page.locator('#previousWeeklyReport').click();
+    assert.equal(new URL(page.url()).pathname, previous);
+    assert.equal(await page.locator('#weeklyReportStatus').textContent(), 'Final');
+    assert.match(await page.locator('#weeklyReportApplicationRows').textContent(), /Earlier Studio/);
+    await page.locator('#nextWeeklyReport').click();
+    assert.equal(new URL(page.url()).pathname, current);
+    await page.goBack();
+    assert.match(await page.locator('#weeklyReportApplicationRows').textContent(), /Earlier Studio/);
+    await page.goForward();
+    assert.match(await page.locator('#weeklyReportApplicationRows').textContent(), /Current Studio/);
+    await go(previous);
+    assert.equal(await page.locator('#weeklyReportHistory').inputValue(), '-1');
+    await page.locator('#weeklyReportHistory').selectOption('0');
+    assert.equal(new URL(page.url()).pathname, current);
+    await page.locator('#previousWeeklyReport').click();
+    await page.locator('#showCurrentWeeklyReport').click();
+    assert.equal(new URL(page.url()).pathname, current);
+
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('#mainSidebar').isVisible(), false);
+    assert.equal(await page.locator('.weekly-report-nav').isVisible(), false);
+    assert.equal(await page.locator('#weeklyReportDownloadMenuButton').isVisible(), false);
+    assert.equal(await page.locator('#weeklyReportTitle').isVisible(), true);
+    await page.emulateMedia({ media: 'screen' });
+    await page.locator('#weeklyReportDownloadMenuButton').click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-report-download="csv"]').click()
+    ]);
+    assert.match(download.suggestedFilename(), /2026-12-04\.csv$/);
+    await page.locator('#emailActionResultAccept').click();
+    if (fs.existsSync(pdfFixture)) {
+      await page.locator('#weeklyReportDownloadMenuButton').click();
+      const [pdf] = await Promise.all([
+        page.waitForEvent('download', { timeout: 8000 }),
+        page.locator('#downloadWeeklyReport').click()
+      ]);
+      assert.match(pdf.suggestedFilename(), /2026-12-04\.pdf$/);
+      assert.equal(fs.readFileSync(await pdf.path()).subarray(0, 5).toString(), '%PDF-');
+      await page.locator('#emailActionResultAccept').click();
+      console.log('PASS existing weekly PDF export using the locally available jsPDF fixture.');
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('#weeklyReportDashboardLink').click();
+    await page.locator('#applicationDashboardTab').click();
+    const trigger = page.locator('#openWeeklyReport');
+    const preview = page.locator('#weeklyReportPreview');
+    await trigger.click();
+    assert.equal(await preview.locator('.weekly-report-stat-card').count(), 6);
+    assert.equal(await page.locator('#weeklyReportView').isVisible(), false);
+    for (let index = 0; index < 4; index++) {
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement === document.body || document.activeElement.closest('dialog')?.id === 'weeklyReportPreview'), true);
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.id === 'openWeeklyReport');
+    await trigger.click();
+    await preview.getByRole('button', { name: 'Close weekly report preview' }).click();
+    await preview.waitFor({ state: 'hidden' });
+    await trigger.click();
+    await page.mouse.click(5, 5);
+    await preview.waitFor({ state: 'hidden' });
+    await trigger.click();
+    await preview.getByRole('link', { name: 'View full report' }).click();
+    assert.equal(new URL(page.url()).pathname, current);
+    assert.equal(await page.locator('#weeklyReportTitle').isVisible(), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+  console.log('PASS weekly report routes, sample data, responsive layout, sticky navigation, preview, print visibility and CSV download.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

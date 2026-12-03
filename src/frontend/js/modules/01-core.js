@@ -7,10 +7,13 @@
   const AUTH_PROVIDER_SESSION_KEY = 'jeff-va-auth-provider-v1';
   const AUTH_TAB_READY_KEY = 'jeff-va-auth-tab-ready-v1';
   const WORKSPACE_READY_NOTICE_KEY = 'jeff-va-workspace-ready-v1';
-  const APP_VIEWS = ['dashboard', 'daily-task', 'applications', 'to-apply', 'news', 'social-trends', 'hired', 'inbox', 'documents', 'subscriptions', 'wallet', 'account'];
+  const APP_VIEWS = ['dashboard', 'weekly-report', 'daily-task', 'applications', 'to-apply', 'news', 'social-trends', 'hired', 'inbox', 'documents', 'subscriptions', 'wallet', 'account'];
   const APP_VIEW_SET = new Set(APP_VIEWS);
-  const appViewPath = view => `/${APP_VIEW_SET.has(view) ? view : 'dashboard'}`;
+  const appViewPath = (view, weekStart) => view === 'weekly-report'
+    ? weeklyReportPath(weekStart)
+    : `/${APP_VIEW_SET.has(view) ? view : 'dashboard'}`;
   function appViewFromLocation() {
+    if (/^\/reports\/weekly(?:\/|$)/.test(window.location.pathname)) return 'weekly-report';
     const hashView = window.location.hash.slice(1);
     if (APP_VIEW_SET.has(hashView)) return hashView;
     const pathView = window.location.pathname.split('/').filter(Boolean).pop() || '';
@@ -18,6 +21,7 @@
   }
   const emptyData = () => ({ applications: [], toApply: [], dailyTasks: [], clientTasks: [], socialTrends: [], emails: [], deletedGmailIds: [], alerts: [], clearedNotificationKeys: [], onboardingSubmissionIds: [], emailTemplates: [], personalDocuments: [], invoices: [], scripts: [], workLinks: [], walletEntries: [], subscriptions: [], accountSignInHistory: [], weeklyActivityGoal: null });
   let supabaseClient = null;
+  let rememberedSupabaseAuth = null;
   let currentUser = null;
   let accountIdVisible = false;
   let activeAuthProvider = null;
@@ -101,6 +105,7 @@
   });
   const actionResultQueue = [];
   let actionResultAction = null;
+  let actionResultAccept = null;
   const actionResultModal = $('#emailActionResultModal');
   $('#emailActionResultAction')?.addEventListener('click', () => {
     const action = actionResultAction;
@@ -108,19 +113,22 @@
     action?.();
   });
   actionResultModal?.addEventListener('close', () => {
+    const accept = actionResultModal.returnValue === 'ok' ? actionResultAccept : null;
     actionResultAction = null;
+    actionResultAccept = null;
+    accept?.();
     const nextResult = actionResultQueue.shift();
     if (nextResult) setTimeout(() => showActionResult(nextResult), 0);
   });
 
-  function showActionResult({ title = 'Action complete', message = '', status = 'success', label = '', actionLabel = '', onAction = null, details = [], showCloseButton = true } = {}) {
+  function showActionResult({ title = 'Action complete', message = '', status = 'success', label = '', actionLabel = '', onAction = null, onAccept = null, details = [], showCloseButton = true } = {}) {
     const modal = $('#emailActionResultModal');
     if (!modal) {
       toast(message);
       return;
     }
     if (modal.open) {
-      actionResultQueue.push({ title, message, status, label, actionLabel, onAction, details, showCloseButton });
+      actionResultQueue.push({ title, message, status, label, actionLabel, onAction, onAccept, details, showCloseButton });
       return;
     }
     const isError = status === 'error';
@@ -175,9 +183,11 @@
     icon.setAttribute('aria-hidden', 'true');
     badge.replaceChildren(icon);
     actionResultAction = typeof onAction === 'function' ? onAction : null;
+    actionResultAccept = onAccept;
     const actionButton = $('#emailActionResultAction');
     actionButton.hidden = !actionResultAction;
     actionButton.textContent = actionLabel || 'Open';
+    modal.returnValue = '';
     modal.showModal();
     $('#emailActionResultAccept').focus();
   }
@@ -666,12 +676,12 @@
   function requireSupabase() {
     if (!supabaseConfigured()) throw new Error('Account sign-in is unavailable. Check the app configuration.');
     if (!supabaseClient) {
-      const rememberedAuth = createRememberedAuthStorage();
+      rememberedSupabaseAuth = createRememberedAuthStorage();
       supabaseClient = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
         auth: {
           persistSession: true,
-          storage: rememberedAuth.storage,
-          storageKey: rememberedAuth.storageKey,
+          storage: rememberedSupabaseAuth.storage,
+          storageKey: rememberedSupabaseAuth.storageKey,
           autoRefreshToken: true,
           detectSessionInUrl: true
         }
@@ -879,7 +889,7 @@
     dataReady = false;
     supabaseDataLoaded = false;
     setAuthenticated(true);
-    if (showOverview) showView('dashboard');
+    if (showOverview && activeView !== 'weekly-report') showView('dashboard');
     subscribeToAppState(user.id);
     if (!applyReminderTimer) applyReminderTimer = setInterval(() => {
       if (!currentUser) return;
@@ -902,17 +912,22 @@
     try {
       data = await waitForWorkspaceData(loadDataFromSupabase());
     } catch (error) {
+      if (currentUser?.id !== user.id) return;
       console.error('Could not load workspace data:', error);
       data = emptyData();
+      dataReady = false;
       supabaseDataLoaded = false;
-      dataReady = true;
+      await finishWelcomeTransition();
+      if (currentUser?.id !== user.id) return;
+      initializingUserId = null;
       showActionResult({
         title: 'Could not load workspace data',
-        message: `The request for your saved account data failed${error?.message ? `: ${error.message}` : '.'} Check the service connection and try again.`,
-        status: 'error'
+        message: `The request for your saved account data failed${error?.message ? `: ${error.message}` : '.'} Select OK to sign out, then sign in to try again.`,
+        status: 'error',
+        onAccept: () => {
+          if (currentUser?.id === user.id) void signOutWorkspace({ scope: 'local' });
+        }
       });
-      await finishWelcomeTransition();
-      initializingUserId = null;
       renderAll();
       renderAccountPage();
       return;
@@ -1048,9 +1063,10 @@
       || (callbackParams.has('access_token') && callbackParams.has('refresh_token'));
     const callbackKeys = ['error', 'error_description', 'access_token', 'refresh_token', 'code', 'type'];
     const hasCallbackParams = callbackKeys.some(key => callbackParams.has(key));
-    const callbackView = 'dashboard';
+    const reportWeek = callbackParams.get('report_week');
+    const callbackView = reportWeek && !isPasswordRecovery ? 'weekly-report' : 'dashboard';
     if (hasCallbackParams) {
-      window.history.replaceState({ view: callbackView }, document.title, appViewPath(callbackView));
+      window.history.replaceState({ view: callbackView }, document.title, appViewPath(callbackView, reportWeek));
     }
     if (callbackParams.get('error')) {
       const description = callbackParams.get('error_description') || callbackParams.get('error');

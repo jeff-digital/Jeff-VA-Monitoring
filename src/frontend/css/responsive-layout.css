@@ -185,7 +185,7 @@ body #inboxView .email-sender-line .sent-email-badge { flex: 0 0 auto; margin: 0
 }
 @media (max-height: 560px) {
   body dialog.modal { max-height: calc(100dvh - 20px); }
-  body .modal:not(.settings-modal):not(.weekly-report-modal):not(.application-detail-panel) { overflow-y: auto; }
+  body .modal:not(.settings-modal):not(.application-detail-panel) { overflow-y: auto; }
 }
 @media (pointer: coarse) and (max-width: 1100px) {
   /* Override older page-specific compact controls only on touch devices. */

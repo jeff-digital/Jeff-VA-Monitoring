@@ -120,7 +120,7 @@
       saveButton.disabled = false;
     }
   });
-  $('#logoutButton')?.addEventListener('click', async () => {
+  async function signOutWorkspace({ scope = 'global' } = {}) {
     if(typeof browserDrafts!=='undefined')browserDrafts.signOut();
     startAuthTransition('Signing you out…', 'Ending your session securely.');
     if (gmailSyncTimer) {
@@ -139,18 +139,22 @@
     if (currentUser?.id) sessionStorage.removeItem(`${WORKSPACE_READY_NOTICE_KEY}:${currentUser.id}`);
     try {
       if (supabaseClient) {
-        const { error } = await supabaseClient.auth.signOut();
+        const { error } = await supabaseClient.auth.signOut({ scope });
         if (error) throw error;
       }
     } catch (error) {
       console.error(error);
       try {
-        if (supabaseClient) {
+        if (supabaseClient && scope !== 'local') {
           const { error: localSignOutError } = await supabaseClient.auth.signOut({ scope: 'local' });
-          if (localSignOutError) console.error('Could not clear the local Supabase session:', localSignOutError);
+          if (localSignOutError) throw localSignOutError;
         }
       } catch (localSignOutError) {
         console.error('Could not clear the local Supabase session:', localSignOutError);
+      } finally {
+        // The sign-out request can fail while the workspace is unreachable.
+        // Clear the remembered session so a reload still opens sign-in.
+        if (rememberedSupabaseAuth) rememberedSupabaseAuth.storage.removeItem(rememberedSupabaseAuth.storageKey);
       }
     }
     currentUser = null;
@@ -180,7 +184,8 @@
     await finishWelcomeTransition();
     setButtonLoading(loginSubmitButton, false);
     $('#loginUsername').focus();
-  });
+  }
+  $('#logoutButton')?.addEventListener('click', () => void signOutWorkspace());
 
   applicationDateFilter = '';
   $('#applicationDateFilter').value = applicationDateFilter;
