@@ -1124,6 +1124,7 @@
       }
       client.auth.onAuthStateChange((event, session) => {
         if (event === 'SIGNED_OUT' && currentUser) {
+          clearGmailSession(currentUser.id);
           if(typeof browserDrafts!=='undefined')browserDrafts.signOut();
           dataReady = false;
           setAuthenticated(false);
@@ -8453,6 +8454,21 @@
   const GMAIL_TOKEN_SESSION_KEY = 'jeff-va-gmail-token-session-v1';
   const GMAIL_RECONNECT_REQUIRED_KEY = 'jeff-va-gmail-reconnect-required-v1';
   const GMAIL_CREDENTIALS_KEY = 'jeff-va-gmail-credentials-v2:';
+  let gmailCredentialGeneration = 0;
+
+  function clearGmailSession(userId) {
+    gmailCredentialGeneration++;
+    clearInterval(gmailSyncTimer);
+    clearTimeout(gmailSyncTriggerTimer);
+    gmailSyncTimer = null;
+    gmailSyncTriggerTimer = null;
+    gmailAccessToken = null;
+    gmailReconnectRequired = false;
+    if (userId) localStorage.removeItem(`${GMAIL_CREDENTIALS_KEY}${userId}`);
+    sessionStorage.removeItem(GMAIL_TOKEN_SESSION_KEY);
+    sessionStorage.removeItem(GMAIL_CONNECTED_KEY);
+    sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
+  }
 
   function saveGmailCredentials(userId, token, refreshToken, expiresIn = 3600) {
     if (!userId || !token) return;
@@ -8463,7 +8479,6 @@
     gmailAccessToken = token;
     gmailReconnectRequired = false;
     gmailFailureSignOutPending = false;
-    sessionStorage.setItem(GMAIL_TOKEN_SESSION_KEY, token);
     sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
     sessionStorage.setItem(GMAIL_CONNECTED_KEY, '1');
   }
@@ -8487,6 +8502,7 @@
 
   async function renewGmailAccess() {
     const userId = currentUser?.id;
+    const generation = gmailCredentialGeneration;
     const saved = readGmailCredentials();
     if (!saved?.refreshToken) {
       const error = new Error('Connect Gmail once to enable automatic renewal. Saved emails remain available.');
@@ -8500,7 +8516,9 @@
       body: JSON.stringify({ refreshToken: saved.refreshToken }), signal: AbortSignal.timeout(15000)
     });
     const result = await response.json().catch(() => ({}));
-    if (!userId || currentUser?.id !== userId) throw new Error('The account changed while Gmail was reconnecting.');
+    if (!userId || currentUser?.id !== userId || generation !== gmailCredentialGeneration) {
+      throw new Error('The session ended while Gmail was reconnecting.');
+    }
     if (!response.ok || !result.access_token) {
       const error = new Error(result.error || 'Automatic Gmail renewal is unavailable on this server.');
       error.reconnect = result.reconnect === true;
@@ -9128,18 +9146,23 @@
   function requestGmailAccessToken(prompt = '') {
     if (!window.google?.accounts?.oauth2 || !gmailConfigured()) return Promise.reject(new Error('Gmail is not configured.'));
     if (gmailTokenRequest) return gmailTokenRequest;
+    const userId = currentUser?.id;
+    const generation = gmailCredentialGeneration;
     gmailTokenRequest = new Promise((resolve, reject) => {
       const tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: window.GMAIL_CLIENT_ID,
         scope: GMAIL_SCOPE,
         callback: response => {
+          if (!userId || currentUser?.id !== userId || generation !== gmailCredentialGeneration) {
+            reject(new Error('The session ended while Gmail was connecting.'));
+            return;
+          }
           if (response.error || !response.access_token) {
             reject(new Error(response.error_description || response.error || 'Gmail authorization was not completed.'));
             return;
           }
           gmailAccessToken = response.access_token;
-          saveGmailCredentials(currentUser?.id, response.access_token, '', response.expires_in);
-          sessionStorage.setItem(GMAIL_TOKEN_SESSION_KEY, response.access_token);
+          saveGmailCredentials(userId, response.access_token, '', response.expires_in);
           sessionStorage.setItem(GMAIL_CONNECTED_KEY, '1');
           sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
           gmailReconnectRequired = false;
@@ -9587,6 +9610,7 @@
   }
 
   function initGmail() {
+    sessionStorage.removeItem(GMAIL_TOKEN_SESSION_KEY);
     setGmailSyncDisplay('checking');
     gmailReconnectRequired = sessionStorage.getItem(GMAIL_RECONNECT_REQUIRED_KEY) === '1';
     updateGmailConnectionUI(false);
@@ -15154,6 +15178,7 @@
   updateSalaryCalculator();
 
   const careerToolDescriptions = {
+    'contract-maker': 'Fill in the blue fields, add the client’s scope of work, and download the agreement.',
     'cover-letter': 'Create a tailored introduction, then download it as a Word document or PDF.',
     scripts: 'Save useful responses and talking points so you can find the right words faster.',
     templates: 'Preview your email templates with sample details before sending a test to yourself.',
@@ -15182,6 +15207,7 @@
     $('#uploadDocumentButton').hidden = selectedPanel !== 'documents' || !(data.personalDocuments || []).length;
     // The A4 preview fits a different available area after switching tools.
     if (selectedPanel === 'cover-letter') requestAnimationFrame(fitCoverLetterPreview);
+    if (selectedPanel === 'contract-maker') refreshContractMaker();
     if (selectedPanel === 'salary') refreshCalculatorRate();
   }
 
@@ -15285,6 +15311,501 @@
     if (!personalDocument || (event.key !== 'Enter' && event.key !== ' ')) return;
     event.preventDefault();
     openPersonalDocument(personalDocument.dataset.personalOpen);
+  });
+
+  // Agreement body adapted from the supplied Katam-Bray Learning Portal template.
+  const CONTRACT_AGREEMENT = [
+    ["body", "This Independent Contractor Agreement (the \"Agreement\") is entered into as of {{effectiveDate}} (the \"Effective Date\")."],
+    ["heading", "1. PARTIES"],
+    ["body", "1.1 CLIENT (\"Company\")"],
+    ["body", "Name/Company: {{clientName}}"],
+    ["body", "Address: {{clientAddress}}"],
+    ["body", "City, State/Province, Country: {{clientLocation}}"],
+    ["body", "Email: {{clientEmail}}"],
+    ["body", "1.2 CONTRACTOR (\"Virtual Assistant\" or \"VA\")"],
+    ["body", "Name: {{contractorName}}"],
+    ["body", "Address: {{contractorAddress}}"],
+    ["body", "City, Province, Country: {{contractorLocation}}"],
+    ["body", "Email: {{contractorEmail}}"],
+    ["body", "Collectively referred to as the \"Parties\" and individually as a \"Party\"."],
+    ["heading", "2. SCOPE OF SERVICES"],
+    ["body", "2.1 Services. The Contractor agrees to provide virtual assistance and related services (the \"Services\") to the Client as described in Exhibit A attached hereto. The specific tasks, deliverables, and responsibilities are detailed in Exhibit A and may be amended by mutual written agreement of both Parties."],
+    ["body", "2.2 Standard of Work. The Contractor shall perform all Services in a professional, timely, and workmanlike manner, consistent with industry standards and to the reasonable satisfaction of the Client."],
+    ["body", "2.3 Work Hours and Availability. The Contractor agrees to be generally available during {{availability}}. The Contractor retains discretion over specific work hours, consistent with the independent contractor relationship."],
+    ["heading", "3. TERM AND TERMINATION"],
+    ["body", "3.1 Term. This Agreement shall commence on the Effective Date and continue for {{term}}, unless terminated earlier in accordance with Section 3.2 (the \"Term\"). {{renewal}}"],
+    ["body", "3.2 Termination. Either Party may terminate this Agreement:"],
+    ["body", "(a) For Convenience: By providing {{notice}} written notice to the other Party."],
+    ["body", "(b) For Cause: Immediately upon written notice if the other Party materially breaches this Agreement and fails to cure such breach within {{cure}} of receiving written notice of the breach."],
+    ["body", "(c) By Mutual Agreement: At any time by mutual written consent of both Parties."],
+    ["body", "3.3 Effect of Termination. Upon termination: (i) the Contractor shall immediately cease all work and return or destroy all Client materials and Confidential Information; (ii) the Client shall pay the Contractor for all Services satisfactorily performed up to the date of termination within {{finalPayment}} of termination; (iii) Sections 5, 6, 7, and 10 shall survive termination."],
+    ["heading", "4. COMPENSATION AND PAYMENT"],
+    ["body", "4.1 Compensation. In consideration for the Services, the Client shall pay the Contractor as follows:"],
+    ["body", "{{compensation}}"],
+    ["body", "4.2 Payment Schedule. Payment shall be made {{paymentSchedule}}. The Contractor shall submit invoices to {{invoiceDestination}}."],
+    ["body", "4.3 Payment Method. Payment shall be made via {{paymentMethod}}. Alternative payment methods may be agreed upon in writing. {{fees}}"],
+    ["body", "4.4 Late Payment. If payment is not received within {{gracePeriod}} of the due date, a late fee of {{lateFee}} shall be applied to the outstanding balance. The Contractor reserves the right to suspend Services if payment is more than {{suspension}} overdue, with written notice to the Client."],
+    ["body", "4.5 Taxes. The Contractor is solely responsible for all taxes, social security contributions, and other statutory obligations in the Philippines related to compensation received under this Agreement. The Client shall not withhold any taxes from payments to the Contractor unless required by law."],
+    ["heading", "5. INDEPENDENT CONTRACTOR STATUS"],
+    ["body", "5.1 Independent Contractor Relationship. The Contractor is an independent contractor and not an employee, partner, agent, or joint venturer of the Client. Nothing in this Agreement shall be construed to create an employment relationship between the Parties."],
+    ["body", "5.2 No Employee Benefits. The Contractor shall not be entitled to any employee benefits from the Client, including but not limited to: health insurance, retirement benefits, paid vacation, sick leave, workers' compensation, or any other benefits typically provided to employees."],
+    ["body", "5.3 Control and Methods. The Client may provide general direction regarding the desired results of the Services, but the Contractor retains full control over the manner, method, and means of performing the Services. The Contractor may work for other clients during the Term of this Agreement, subject to the confidentiality and non-compete provisions herein."],
+    ["body", "5.4 Equipment and Expenses. The Contractor shall provide their own equipment, tools, software, and workspace necessary to perform the Services, unless otherwise agreed in writing. {{expenses}}"],
+    ["body", "5.5 Tax Compliance. The Contractor acknowledges responsibility for compliance with all applicable tax laws in the Philippines, including registration with the Bureau of Internal Revenue (BIR) and payment of income taxes, percentage taxes, and other applicable levies. The Client shall provide the Contractor with an IRS Form W-8BEN (or equivalent documentation) upon request for US tax reporting purposes."],
+    ["heading", "6. ARTIFICIAL INTELLIGENCE AND TECHNOLOGY USE"],
+    ["body", "6.1 Permitted Use of AI Tools. The Contractor may use artificial intelligence tools and technologies (including but not limited to ChatGPT, Jasper, Grammarly, and similar services) to assist in the performance of Services, provided that:"],
+    ["body", "(d) The Contractor maintains human oversight and review of all AI-generated outputs;"],
+    ["body", "(e) The Contractor does not input Client Confidential Information into public AI models or services that may use such data for training purposes;"],
+    ["body", "(f) All final work product meets the quality standards expected under this Agreement;"],
+    ["body", "(g) The Contractor discloses significant AI assistance upon the Client's request."],
+    ["body", "6.2 Data Protection with AI. The Contractor shall:"],
+    ["body", "(h) Use enterprise or privacy-focused versions of AI tools when handling Client data where available."],
+    ["body", "(i) Disable data training/sharing features in AI tools when processing Client information;"],
+    ["body", "(j) Do not upload sensitive Client data (including personal identifiable information, financial data, or trade secrets) to any AI platform without explicit written consent;"],
+    ["body", "(k) Anonymize or pseudonymize Client data before using AI tools for analysis or processing, where practical."],
+    ["body", "6.3 Ownership of AI-Assisted Work. Notwithstanding the use of AI tools, all work product created by the Contractor (including AI-assisted content) shall be considered \"Work Product\" under Section 7 and shall belong exclusively to the Client upon full payment."],
+    ["optionalAI", "6.4 AI Tool Restrictions. {{aiRestrictions}}"],
+    ["heading", "7. INTELLECTUAL PROPERTY AND WORK PRODUCT"],
+    ["body", "7.1 Work Product Ownership. All work product, deliverables, materials, documents, data, inventions, and other outputs created by the Contractor in the performance of Services under this Agreement (collectively, \"Work Product\") shall be the sole and exclusive property of the Client. The Contractor hereby assigns to the Client all right, title, and interest in and to the Work Product, including all intellectual property rights therein."],
+    ["body", "7.2 Pre-Existing Materials. The Contractor retains ownership of any tools, methodologies, templates, or materials that: (a) existed before this Agreement, or (b) are developed independently outside the scope of this Agreement (collectively, \"Contractor Materials\"). If Contractor Materials are incorporated into any Work Product, the Contractor grants the Client a perpetual, non-exclusive, royalty-free license to use such Contractor Materials solely as part of the Work Product."],
+    ["body", "7.3 Portfolio Rights. {{portfolio}}"],
+    ["heading", "8. CONFIDENTIALITY AND DATA SECURITY"],
+    ["body", "8.1 Definition of Confidential Information. \"Confidential Information\" means all non-public information disclosed by the Client to the Contractor, whether orally, in writing, or electronically, including but not limited to: business strategies, financial information, customer data, employee information, trade secrets, proprietary processes, passwords, access credentials, software, and any other information designated as confidential or that reasonably should be understood to be confidential."],
+    ["body", "8.2 Obligations. The Contractor agrees to:"],
+    ["body", "(l) Hold all Confidential Information in strict confidence;"],
+    ["body", "(m) Not disclose Confidential Information to any third party without prior written consent;"],
+    ["body", "(n) Use Confidential Information solely for the purpose of performing Services under this Agreement;"],
+    ["body", "(o) Take reasonable security measures to protect Confidential Information from unauthorized access or disclosure;"],
+    ["body", "(p) Promptly notify the Client of any unauthorized disclosure or security breach."],
+    ["body", "8.3 Password and Access Security. The Contractor shall:"],
+    ["body", "(q) Store all passwords and access credentials using industry-standard password managers (e.g., LastPass, 1Password, Bitwarden);"],
+    ["body", "(r) Never share Client credentials with any third party;"],
+    ["body", "(s) Enable two-factor authentication (2FA) on all Client accounts where available;"],
+    ["body", "(t) Access Client systems only from secure, private networks (not public WiFi without VPN);"],
+    ["body", "(u) Return or securely delete all access credentials upon termination of this Agreement."],
+    ["body", "8.4 Exceptions. Confidential Information does not include information that: (a) is or becomes publicly available through no fault of the Contractor; (b) was rightfully known to the Contractor before disclosure; (c) is rightfully obtained from a third party without restriction; or (d) is required to be disclosed by law, provided the Contractor gives prompt notice to the Client."],
+    ["body", "8.5 Duration. The confidentiality obligations under this Section shall survive termination of this Agreement for a period of {{confidentiality}}."],
+    ["heading", "9. REPRESENTATIONS AND WARRANTIES"],
+    ["body", "9.1 Contractor Representations. The Contractor represents and warrants that:"],
+    ["body", "(v) They have the legal right and authority to enter into this Agreement;"],
+    ["body", "(w) They possess the skills, qualifications, and experience necessary to perform the Services;"],
+    ["body", "(x) The Services will be performed professionally and competently;"],
+    ["body", "(y) The Work Product will be original and will not infringe upon any third-party rights;"],
+    ["body", "(z) They will comply with all applicable laws and regulations in the performance of Services."],
+    ["body", "9.2 Client Representations. The Client represents and warrants that they have the legal right and authority to enter into this Agreement and to provide any materials or information necessary for the Contractor to perform the Services."],
+    ["heading", "10. LIMITATION OF LIABILITY AND INDEMNIFICATION"],
+    ["body", "10.1 Limitation of Liability. TO THE MAXIMUM EXTENT PERMITTED BY LAW, NEITHER PARTY SHALL BE LIABLE TO THE OTHER FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES ARISING OUT OF OR RELATED TO THIS AGREEMENT. THE CONTRACTOR'S TOTAL LIABILITY UNDER THIS AGREEMENT SHALL NOT EXCEED THE TOTAL AMOUNT PAID BY THE CLIENT TO THE CONTRACTOR DURING THE {{liabilityPeriod}} IMMEDIATELY PRECEDING THE CLAIM."],
+    ["body", "10.2 Indemnification. Each Party agrees to indemnify, defend, and hold harmless the other Party from and against any claims, damages, losses, and expenses (including reasonable attorneys' fees) arising out of: (a) their breach of this Agreement; (b) their negligence or willful misconduct; or (c) their violation of any applicable law."],
+    ["heading", "11. DISPUTE RESOLUTION"],
+    ["body", "11.1 Good Faith Negotiation. The Parties agree to attempt to resolve any dispute arising out of or relating to this Agreement through good faith negotiation. Either Party may initiate negotiation by providing written notice to the other Party describing the dispute."],
+    ["body", "11.2 Mediation. If the dispute cannot be resolved through negotiation within {{negotiationPeriod}}, either Party may submit the dispute to mediation administered by {{mediator}}. The costs of mediation shall be shared equally by the Parties."],
+    ["body", "11.3 Governing Law and Jurisdiction. This Agreement shall be governed by and construed in accordance with the laws of {{governingLaw}}, without regard to its conflict of laws principles. The Parties acknowledge that the Contractor operates from the Philippines and agree that any legal proceedings shall be conducted {{disputeVenue}}."],
+    ["nonSolicitationHeading", "12. NON-SOLICITATION"],
+    ["nonSolicitation", "During the Term and for a period of {{nonSolicitation}} after termination, the Contractor agrees not to directly solicit or attempt to solicit business from the Client's customers, clients, or contacts that the Contractor became aware of solely through the performance of Services under this Agreement. This provision shall not prevent the Contractor from responding to general advertising or from working with contacts known prior to this Agreement."],
+    ["heading", "13. GENERAL PROVISIONS"],
+    ["body", "13.1 Entire Agreement. This Agreement, together with Exhibit A and any other exhibits or amendments, constitutes the entire agreement between the Parties and supersedes all prior negotiations, representations, or agreements relating to the subject matter hereof."],
+    ["body", "13.2 Amendments. This Agreement may only be amended or modified by a written instrument signed by both Parties."],
+    ["body", "13.3 Waiver. The failure of either Party to enforce any provision of this Agreement shall not constitute a waiver of that Party's right to enforce such provision in the future."],
+    ["body", "13.4 Severability. If any provision of this Agreement is held to be invalid or unenforceable, the remaining provisions shall continue in full force and effect."],
+    ["body", "13.5 Assignment. The Contractor may not assign or transfer this Agreement or any rights or obligations hereunder without the prior written consent of the Client. The Client may assign this Agreement to a successor in interest or affiliate."],
+    ["body", "13.6 Notices. All notices under this Agreement shall be in writing and sent via email to the addresses listed in Section 1, with confirmation of delivery. Notice shall be deemed given upon confirmed receipt."],
+    ["body", "13.7 Counterparts. This Agreement may be executed in counterparts, including electronic signatures (e.g., DocuSign, HelloSign), each of which shall be deemed an original and all of which together shall constitute one and the same instrument."]
+  ];
+
+  const CONTRACT_FIELDS = [
+    ['Parties and dates', [
+      ['effectiveDate', 'Effective date', 'date'], ['clientName', 'Client legal name or company'], ['clientAddress', 'Client street address'],
+      ['clientLocation', 'Client city, region, country, and postal code'], ['clientEmail', 'Client email', 'email'],
+      ['contractorName', 'Contractor legal name'], ['contractorAddress', 'Contractor street address'],
+      ['contractorLocation', 'Contractor city, region, country, and postal code'], ['contractorEmail', 'Contractor email', 'email'],
+      ['signatory', 'Client signatory name', 'text', 'Uses the client name when blank.'], ['signatoryTitle', 'Client signatory title', 'text', 'Optional.'],
+      ['signatureDate', 'Client signature date', 'date', 'Leave blank for signing.']
+    ]],
+    ['Availability and term', [
+      ['availability', 'Work hours and timezone', 'area'], ['term', 'Initial term'], ['renewal', 'Renewal terms', 'area'],
+      ['notice', 'Termination notice period'], ['cure', 'Time to correct a breach'], ['finalPayment', 'Final payment period']
+    ]],
+    ['Compensation and payment', [
+      ['compensation', 'Rate, currency, and billing basis', 'area'], ['paymentSchedule', 'Payment schedule'],
+      ['invoiceDestination', 'Where to send invoices'], ['paymentMethod', 'Payment method'], ['fees', 'Who pays transfer fees', 'area'],
+      ['gracePeriod', 'Late payment grace period'], ['lateFee', 'Late fee'], ['suspension', 'Overdue period before services may be suspended'],
+      ['expenses', 'Additional equipment or expense terms', 'area', 'Optional.']
+    ]],
+    ['Client policies and legal terms', [
+      ['aiRestrictions', 'AI tool restrictions', 'area', 'Optional.'], ['portfolio', 'Portfolio rights', 'area'],
+      ['confidentiality', 'Confidentiality duration'], ['liabilityPeriod', 'Liability lookback period'],
+      ['negotiationPeriod', 'Negotiation period'], ['mediator', 'Mediation provider'],
+      ['governingLaw', 'Governing law'], ['disputeVenue', 'Where or how proceedings will take place'],
+      ['nonSolicitation', 'Non-solicitation duration', 'text', 'Leave blank to omit this clause.']
+    ]],
+    ['Exhibit A · Scope of services', [
+      ['services', 'Service description and responsibilities', 'area'],
+      ['deliverables', 'Deliverables, reporting, and time tracking', 'area', 'Optional.'],
+      ['tools', 'Tools and systems access', 'area', 'Optional.'],
+      ['communication', 'Communication, response times, and check-ins', 'area', 'Optional.'],
+      ['additional', 'Additional client-specific description', 'area', 'Optional.']
+    ]]
+  ];
+  const contractMakerForm = $('#contractMakerForm');
+  const contractMakerLabels = Object.fromEntries(CONTRACT_FIELDS.flatMap(([, fields]) => fields.map(([name, label]) => [name, label])));
+  const contractMakerDraft = $('#contractMakerDraft');
+  const contractMakerStatus = $('#contractMakerStatus');
+  const contractMakerLogoMode = $('#contractMakerLogoMode');
+  const contractMakerLogoFile = $('#contractMakerLogoFile');
+  let contractMakerOwner = '';
+  let activeContractDraft = '';
+  let contractMakerDirty = false;
+  let contractMakerBranding = { mode: 'default', image: '' };
+
+  function contractMakerLogoSource(branding) {
+    if (branding.mode === 'default') return '/images/tab.png';
+    if (branding.mode === 'custom' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(branding.image || '')) return branding.image;
+    return '';
+  }
+
+  function contractMakerFields() {
+    return Object.fromEntries([...new FormData(contractMakerForm)].map(([key, value]) => [key, value.trim()]));
+  }
+
+  const CONTRACT_MAKER_TITLE = 'INDEPENDENT CONTRACTOR AGREEMENT';
+
+  function contractMakerLetterhead(values) {
+    const defaults = COVER_LETTER_DEFAULTS;
+    return {
+      name: values.contractorName || 'Jeffrey S. Almocera',
+      contact: [values.contractorEmail || defaults.email, defaults.phone, values.contractorLocation || defaults.location, defaults.website].filter(Boolean).join(' | ')
+    };
+  }
+
+  function contractMakerBlocks(values) {
+    const blocks = [...CONTRACT_AGREEMENT];
+    const blankTemplate = !Object.values(values).some(Boolean);
+    const fields = { ...values, signatory: values.signatory || values.clientName };
+    for (const key of ['effectiveDate', 'signatureDate']) if (fields[key]) fields[key] = formatDate(fields[key]);
+    blocks.push(
+      ['heading', 'SIGNATURES'],
+      ['body', 'IN WITNESS WHEREOF, the Parties have executed this Agreement as of the Effective Date.'],
+      ['signature', 'CLIENT\nSignature: __________________________________\nName: {{signatory}}' + (fields.signatoryTitle || blankTemplate ? '\nTitle: {{signatoryTitle}}' : '') + '\nDate: ' + (fields.signatureDate ? '{{signatureDate}}' : '___________________')],
+      ['signature', 'CONTRACTOR\nSignature: __________________________________\nName: {{contractorName}}\nTitle: Virtual Assistant\nDate: ___________________'],
+      ['exhibit', 'EXHIBIT A · SCOPE OF SERVICES'],
+      ['body', 'This Exhibit A is attached to and made part of the Independent Contractor Agreement dated {{effectiveDate}} between {{clientName}} ("Client") and {{contractorName}} ("Contractor").'],
+      ['heading', '1. SERVICES TO BE PROVIDED'], ['body', '{{services}}']
+    );
+    for (const [key, label] of [
+      ['deliverables', 'DELIVERABLES AND REPORTING'], ['tools', 'TOOLS AND SYSTEMS ACCESS'],
+      ['communication', 'COMMUNICATION PROTOCOLS'], ['additional', 'ADDITIONAL CLIENT DETAILS']
+    ]) {
+      if (fields[key] || blankTemplate) blocks.push(['heading', label], ['body', `{{${key}}}`]);
+    }
+    blocks.push(['heading', 'ACKNOWLEDGED AND AGREED:'], ['signature', 'CLIENT: _______________________________   Signature / Date'], ['signature', 'CONTRACTOR: __________________________   Signature / Date']);
+    return blocks.filter(([kind]) => {
+      if (kind.startsWith('nonSolicitation')) return blankTemplate || Boolean(fields.nonSolicitation);
+      if (kind === 'optionalAI') return blankTemplate || Boolean(fields.aiRestrictions);
+      return true;
+    }).map(([kind, template]) => ({
+      kind: kind === 'nonSolicitationHeading' ? 'heading' : kind,
+      parts: template.split(/({{\w+}})/).map(value => {
+        const key = /^{{(\w+)}}$/.exec(value)?.[1];
+        if (!key) return { value };
+        return { value: fields[key] || (key === 'expenses' && !blankTemplate ? '' : `[${contractMakerLabels[key] || key}]`), editable: true };
+      })
+    }));
+  }
+
+  function renderContractMaker() {
+    const preview = $('#contractMakerPreview');
+    const values = contractMakerFields();
+    const header = document.createElement('header');
+    header.className = 'contract-maker-letterhead';
+    const heading = document.createElement('div');
+    const title = document.createElement('h4');
+    const letterhead = contractMakerLetterhead(values);
+    title.textContent = letterhead.name;
+    const contact = document.createElement('div');
+    contact.className = 'contract-maker-letterhead-contact';
+    contact.textContent = letterhead.contact;
+    heading.append(title, contact);
+    header.append(heading);
+    const agreementTitle = document.createElement('h5');
+    agreementTitle.className = 'contract-maker-agreement-title';
+    agreementTitle.textContent = CONTRACT_MAKER_TITLE;
+    preview.replaceChildren(header, agreementTitle, ...contractMakerBlocks(values).map(({ kind, parts }) => {
+      const element = document.createElement(kind === 'heading' || kind === 'exhibit' ? 'h5' : 'p');
+      if (kind === 'signature') element.className = 'contract-maker-signature';
+      for (const part of parts) {
+        if (!part.editable) { element.append(part.value); continue; }
+        const value = document.createElement('span');
+        value.className = 'contract-maker-editable';
+        value.textContent = part.value;
+        element.append(value);
+      }
+      return element;
+    }));
+    const source = contractMakerLogoSource(contractMakerBranding);
+    if (source) {
+      const logo = document.createElement('img');
+      logo.className = 'contract-maker-logo';
+      logo.src = source;
+      logo.alt = contractMakerBranding.mode === 'default' ? 'Jeff VA logo' : 'Contract logo';
+      header.prepend(logo);
+    }
+  }
+
+  function readContractMakerDrafts() {
+    if (!contractMakerOwner) return [];
+    try {
+      const drafts = JSON.parse(localStorage.getItem(`jeff-va-contract-drafts-v1:${contractMakerOwner}`) || '[]');
+      return Array.isArray(drafts) ? drafts.filter(draft => draft?.id && draft.fields?.clientName) : [];
+    } catch { return []; }
+  }
+
+  function refreshContractMakerDraftList(drafts = readContractMakerDrafts()) {
+    contractMakerDraft.replaceChildren(new Option('New contract', ''), ...drafts.map(draft => new Option(draft.fields.clientName, draft.id)));
+    contractMakerDraft.value = activeContractDraft;
+  }
+
+  function loadContractMakerDraft(id = '') {
+    const draft = readContractMakerDrafts().find(item => item.id === id);
+    activeContractDraft = draft?.id || '';
+    contractMakerDraft.value = activeContractDraft;
+    const mode = draft?.branding?.mode;
+    contractMakerBranding = { mode: ['custom', 'none'].includes(mode) ? mode : 'default', image: draft?.branding?.image || '' };
+    contractMakerLogoMode.value = contractMakerBranding.mode;
+    contractMakerLogoFile.value = '';
+    $('#contractMakerLogoField').hidden = contractMakerBranding.mode !== 'custom';
+    for (const field of contractMakerForm.elements) {
+      field.value = draft?.fields[field.name] || '';
+      field.setCustomValidity('');
+    }
+    contractMakerDirty = false;
+    contractMakerStatus.textContent = draft ? 'Draft loaded from this device.' : 'Drafts save on this device.';
+    renderContractMaker();
+  }
+
+  function refreshContractMaker() {
+    const owner = currentUser?.id || '';
+    if (owner === contractMakerOwner) return;
+    contractMakerOwner = owner;
+    activeContractDraft = '';
+    refreshContractMakerDraftList();
+    loadContractMakerDraft();
+  }
+
+  for (const [index, [section, fields]] of CONTRACT_FIELDS.entries()) {
+    const group = document.createElement('details');
+    group.open = index === 0;
+    const heading = document.createElement('summary');
+    heading.textContent = section;
+    const inputs = document.createElement('div');
+    inputs.className = 'contract-maker-fields';
+    for (const [key, label, type = 'text', optional] of fields) {
+      const wrapper = document.createElement('label');
+      wrapper.className = 'form-field';
+      const title = document.createElement('span');
+      title.textContent = label;
+      const input = document.createElement(type === 'area' ? 'textarea' : 'input');
+      input.name = key;
+      if (type === 'area') {
+        wrapper.classList.add('contract-maker-wide');
+        input.rows = 3;
+        input.maxLength = 6000;
+      } else {
+        input.type = type;
+        input.maxLength = 300;
+      }
+      wrapper.append(title, input);
+      if (optional) {
+        const help = document.createElement('small');
+        help.textContent = optional;
+        wrapper.append(help);
+      }
+      inputs.append(wrapper);
+    }
+    group.append(heading, inputs);
+    contractMakerForm.append(group);
+  }
+
+  function markContractMakerDirty() {
+    contractMakerDirty = true;
+    contractMakerStatus.textContent = 'Unsaved changes';
+    renderContractMaker();
+  }
+  contractMakerForm.addEventListener('input', event => {
+    event.target.setCustomValidity('');
+    markContractMakerDirty();
+  });
+  contractMakerLogoMode.addEventListener('change', () => {
+    contractMakerBranding.mode = contractMakerLogoMode.value;
+    $('#contractMakerLogoField').hidden = contractMakerBranding.mode !== 'custom';
+    markContractMakerDirty();
+  });
+  contractMakerLogoFile.addEventListener('change', async () => {
+    const file = contractMakerLogoFile.files[0];
+    contractMakerLogoFile.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      contractMakerStatus.textContent = 'Choose a PNG or JPG up to 5 MB.';
+      return;
+    }
+    const branding = contractMakerBranding;
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const scale = Math.min(1, 400 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      if (contractMakerBranding !== branding) return;
+      branding.image = canvas.toDataURL('image/png');
+      markContractMakerDirty();
+    } catch {
+      if (contractMakerBranding === branding) contractMakerStatus.textContent = 'This logo could not be opened.';
+    } finally { URL.revokeObjectURL(url); }
+  });
+  async function switchContractMakerDraft(id) {
+    contractMakerDraft.value = activeContractDraft;
+    if (contractMakerDirty && !await appConfirm('Switch contracts and discard unsaved changes?', { title: 'Unsaved contract', confirmLabel: 'Discard changes' })) return;
+    loadContractMakerDraft(id);
+  }
+  contractMakerDraft.addEventListener('change', () => void switchContractMakerDraft(contractMakerDraft.value));
+  $('#newContractMakerDraft').addEventListener('click', () => void switchContractMakerDraft(''));
+  $('#saveContractMakerDraft').addEventListener('click', () => {
+    if (!currentUser?.id || currentUser.id !== contractMakerOwner) return;
+    const fields = contractMakerFields();
+    if (!fields.clientName) {
+      const clientName = contractMakerForm.elements.namedItem('clientName');
+      clientName.closest('details').open = true;
+      contractMakerStatus.textContent = 'Enter a client name to save this draft. You can still download a blank template.';
+      clientName.focus();
+      return;
+    }
+    const id = activeContractDraft || uid();
+    try {
+      const drafts = [{ id, fields, branding: contractMakerBranding }, ...readContractMakerDrafts().filter(draft => draft.id !== id)];
+      localStorage.setItem(`jeff-va-contract-drafts-v1:${contractMakerOwner}`, JSON.stringify(drafts));
+      activeContractDraft = id;
+      contractMakerDirty = false;
+      refreshContractMakerDraftList(drafts);
+      contractMakerStatus.textContent = 'Draft saved on this device.';
+    } catch {
+      contractMakerStatus.textContent = 'Could not save the draft on this device.';
+    }
+  });
+
+  async function downloadContractMakerPdf(values, branding) {
+    const Pdf = window.jspdf?.jsPDF || window.jsPDF;
+    if (!Pdf) throw new Error('The PDF tool is still loading. Try again in a moment.');
+    const pdf = new Pdf({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+    const width = pdf.internal.pageSize.getWidth();
+    const height = pdf.internal.pageSize.getHeight();
+    const margin = 54;
+    const bottom = height - 55;
+    const contentWidth = width - 2 * margin;
+    let y = margin;
+    const source = contractMakerLogoSource(branding);
+    if (branding.mode === 'custom' && !source) throw new Error('Upload a custom logo or choose another logo option.');
+    let titleX = margin;
+    const logoBox = 42;
+    const logoGap = 11;
+    if (source) {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const scale = Math.min(logoBox / image.naturalWidth, logoBox / image.naturalHeight);
+      const logoWidth = image.naturalWidth * scale;
+      const logoHeight = image.naturalHeight * scale;
+      pdf.addImage(image, 'PNG', margin + (logoBox - logoWidth) / 2, y + (logoBox - logoHeight) / 2, logoWidth, logoHeight);
+      titleX += logoBox + logoGap;
+    }
+    const headerWidth = width - margin - titleX;
+    const letterhead = contractMakerLetterhead(values);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(12);
+    pdf.setTextColor(20, 27, 42);
+    const name = pdf.splitTextToSize(letterhead.name, headerWidth);
+    pdf.text(name, titleX, y + 13, { lineHeightFactor: 1.25 });
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(85, 94, 108);
+    const contact = pdf.splitTextToSize(letterhead.contact, headerWidth);
+    const contactY = y + 15 + name.length * 15;
+    pdf.text(contact, titleX, contactY, { lineHeightFactor: 1.25 });
+    y = Math.max(y + (source ? logoBox : 0), contactY + (contact.length - 1) * 15) + 11;
+    pdf.setDrawColor(217, 224, 233);
+    pdf.setLineWidth(.65);
+    pdf.line(margin, y, width - margin, y);
+    y += 13;
+    const addPage = () => { pdf.addPage(); y = margin; };
+    const blocks = [{ kind: 'title', parts: [{ value: CONTRACT_MAKER_TITLE }] }, ...contractMakerBlocks(values)];
+    const fontSize = 12;
+    const lineHeight = fontSize * 1.4;
+    const layout = blocks.map(({ kind, parts }) => {
+      const value = parts.map(part => part.value).join('').trim();
+      const title = kind === 'title' || kind === 'exhibit';
+      const heading = kind === 'heading';
+      const weight = title || heading ? 'bold' : 'normal';
+      pdf.setFont('helvetica', weight);
+      pdf.setFontSize(fontSize);
+      const lines = value.split('\n').flatMap(paragraph => {
+        const wrapped = pdf.splitTextToSize(paragraph, contentWidth);
+        return wrapped.map((line, index) => ({ line, justify: !title && !heading && kind !== 'signature' && index < wrapped.length - 1 && line.includes(' ') }));
+      });
+      return { kind, title, heading, weight, lines, gap: title ? 14 : heading ? 6 : 7, value };
+    });
+    for (const [index, block] of layout.entries()) {
+      const { kind, title, heading, weight, lines, gap, value } = block;
+      if (kind === 'exhibit' && y > margin) addPage();
+      pdf.setFont('helvetica', weight);
+      pdf.setTextColor(20, 27, 42);
+      const keepTogether = kind === 'signature' ? lines.length : title || heading ? lines.length + 2 : Math.min(lines.length, 2);
+      const signatureGroupSize = value === 'SIGNATURES' ? 4 : value === 'ACKNOWLEDGED AND AGREED:' ? 3 : 0;
+      const minimumSpace = signatureGroupSize
+        ? layout.slice(index, index + signatureGroupSize).reduce((total, item) => total + item.lines.length * lineHeight + item.gap, 0)
+        : keepTogether * lineHeight + (title || heading ? gap : 0);
+      if (y + minimumSpace > bottom && y > margin) addPage();
+      for (const { line, justify } of lines) {
+        if (y + lineHeight > bottom) addPage();
+        if (justify) {
+          // jsPDF leaves the last line ragged. The empty line lets a wrapped line justify independently of pagination.
+          pdf.text([line, ''], margin, y + fontSize, { align: 'justify', maxWidth: contentWidth });
+        } else {
+          pdf.text(line, title ? width / 2 : margin, y + fontSize, { align: title ? 'center' : 'left' });
+        }
+        y += lineHeight;
+      }
+      y += gap;
+    }
+    const pages = pdf.getNumberOfPages();
+    for (let page = 1; page <= pages; page++) {
+      pdf.setPage(page);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(12);
+      pdf.setTextColor(90);
+      pdf.text(`Page ${page} of ${pages}`, width / 2, height - 30, { align: 'center' });
+    }
+    const client = values.clientName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').slice(0, 80).trim();
+    pdf.save(client ? `contract-${client}.pdf` : 'contract-template.pdf');
+  }
+
+  contractMakerForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    for (const field of contractMakerForm.elements) {
+      if (field.validity.valid) continue;
+      field.closest('details').open = true;
+      field.reportValidity();
+      return;
+    }
+    const button = $('#contractMakerDownload');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await downloadContractMakerPdf(contractMakerFields(), { ...contractMakerBranding });
+      contractMakerStatus.textContent = 'Contract PDF downloaded.';
+    } catch (error) {
+      contractMakerStatus.textContent = error.message || 'Could not create the PDF.';
+    } finally { button.disabled = false; }
   });
 
   // Weekly reporting is isolated from the dashboard so reporting changes cannot affect client, email, or billing flows.
@@ -15448,9 +15969,8 @@
     };
   }
 
-  function weeklyReportStatus(report, offset = weeklyReportOffset) {
-    if (offset < 0) return 'Viewing past week';
-    return new Date(`${report.range.end}T12:00:00`).getDay() === 0 ? 'Final' : 'In progress';
+  function weeklyReportStatus(offset = weeklyReportOffset) {
+    return offset < 0 ? 'Final' : 'In progress';
   }
 
   function weeklyEmptyRow(message, columns) {
@@ -15528,10 +16048,10 @@
     ].join('');
   }
 
-  function renderWeeklyReportStatus(element, report, offset) {
-    const status = weeklyReportStatus(report, offset);
-    element.textContent = offset < 0 ? 'Final' : status;
-    element.className = `weekly-report-status ${offset < 0 || status === 'Final' ? 'final' : 'in-progress'}`;
+  function renderWeeklyReportStatus(element, offset) {
+    const status = weeklyReportStatus(offset);
+    element.textContent = status;
+    element.className = `weekly-report-status ${offset < 0 ? 'final' : 'in-progress'}`;
   }
 
   function renderWeeklyReport() {
@@ -15539,7 +16059,7 @@
     const report = weeklyReportData();
     const previousReport = weeklyReportData(weeklyReportOffset - 1);
     $('#weeklyReportDate').textContent = weeklyRangeLabel(report.range);
-    renderWeeklyReportStatus($('#weeklyReportStatus'), report, weeklyReportOffset);
+    renderWeeklyReportStatus($('#weeklyReportStatus'), weeklyReportOffset);
     $('#showCurrentWeeklyReport').disabled = weeklyReportOffset === 0;
     $('#nextWeeklyReport').disabled = weeklyReportOffset === 0;
     $('#weeklyReportHistory').innerHTML = weeklyHistoryOptions();
@@ -15692,7 +16212,7 @@
     const report = weeklyReportData(0);
     weeklyReportPreviewTrigger = trigger?.getClientRects().length ? trigger : document.activeElement;
     $('#weeklyReportPreviewDate').textContent = weeklyRangeLabel(report.range);
-    renderWeeklyReportStatus($('#weeklyReportPreviewStatus'), report, 0);
+    renderWeeklyReportStatus($('#weeklyReportPreviewStatus'), 0);
     $('#weeklyReportPreviewMetrics').innerHTML = weeklyReportMetricCards(report, weeklyReportData(-1));
     $('#weeklyReportPreviewLink').href = weeklyReportPath(report.range.start);
     preview.showModal();
@@ -15881,7 +16401,7 @@
     };
     const drawTable = (report, title, columns, rows) => {
       if (cursorY + 19 > footerTop) {
-        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset), true);
+        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset), true);
       }
       drawHeading(title);
       const tableX = margin;
@@ -15915,7 +16435,7 @@
           throw new Error('A report entry is too long to fit on one PDF page. Shorten the note or subject and try again.');
         }
         if (cursorY + rowHeight > footerTop - 3) {
-          beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset), true);
+          beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset), true);
           drawHeading(`${title} (continued)`);
           drawTableHeader();
         }
@@ -15954,9 +16474,9 @@
     const renderWeeklyDetails = report => {
       report.offset = report.offset ?? 0;
       if (pdf.getNumberOfPages() === 1 && cursorY === 0) {
-        drawBand('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset));
+        drawBand('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset));
       } else {
-        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset));
+        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset));
       }
       drawMetricCards([
         ['Total activities', report.activities.length],
@@ -17544,16 +18064,7 @@
   async function signOutWorkspace({ scope = 'global' } = {}) {
     if(typeof browserDrafts!=='undefined')browserDrafts.signOut();
     startAuthTransition('Signing you out…', 'Ending your session securely.');
-    if (gmailSyncTimer) {
-      clearInterval(gmailSyncTimer);
-      gmailSyncTimer = null;
-    }
-    if (currentUser?.id) localStorage.removeItem(`${GMAIL_CREDENTIALS_KEY}${currentUser.id}`);
-    gmailAccessToken = null;
-    gmailReconnectRequired = false;
-    sessionStorage.removeItem(GMAIL_TOKEN_SESSION_KEY);
-    sessionStorage.removeItem(GMAIL_CONNECTED_KEY);
-    sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
+    clearGmailSession(currentUser?.id);
     updateLoginGoogleUI(false, '');
     updateGmailConnectionUI(false);
     setGmailStatus('Gmail ready — log in with Google to sync your inbox');

@@ -123,16 +123,7 @@
   async function signOutWorkspace({ scope = 'global' } = {}) {
     if(typeof browserDrafts!=='undefined')browserDrafts.signOut();
     startAuthTransition('Signing you out…', 'Ending your session securely.');
-    if (gmailSyncTimer) {
-      clearInterval(gmailSyncTimer);
-      gmailSyncTimer = null;
-    }
-    if (currentUser?.id) localStorage.removeItem(`${GMAIL_CREDENTIALS_KEY}${currentUser.id}`);
-    gmailAccessToken = null;
-    gmailReconnectRequired = false;
-    sessionStorage.removeItem(GMAIL_TOKEN_SESSION_KEY);
-    sessionStorage.removeItem(GMAIL_CONNECTED_KEY);
-    sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
+    clearGmailSession(currentUser?.id);
     updateLoginGoogleUI(false, '');
     updateGmailConnectionUI(false);
     setGmailStatus('Gmail ready — log in with Google to sync your inbox');

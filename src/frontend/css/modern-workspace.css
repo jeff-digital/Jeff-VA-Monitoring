@@ -448,7 +448,7 @@ body:has(#applicationsView.active) #workspaceShell > .content > .topbar { border
 body:has(#documentsView.active) #documentsView .documents-tabs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; overflow: visible; border: 0; background: transparent; }
 #documentsView .career-tool-group { margin: 18px 12px 7px; color: var(--modern-muted); font-size: 9px; font-weight: 650; letter-spacing: .12em; }
 #documentsView .career-tool-group:first-child { margin-top: 6px; }
-body:has(#documentsView.active) #documentsView .documents-tab { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 12px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--modern-muted); text-align: left; white-space: normal; box-shadow: none; }
+body:has(#documentsView.active) #documentsView .documents-tab { display: flex; justify-content: flex-start; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 12px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--modern-muted); text-align: left; white-space: normal; box-shadow: none; }
 #documentsView .documents-tab::after { display: none; }
 #documentsView .documents-tab > i { width: 18px; flex: 0 0 18px; font-size: 16px; }
 #documentsView .documents-tab > span { font-size: 12px; font-weight: 600; }
@@ -1087,8 +1087,8 @@ body.workspace-starting:has(:is(#dashboardView, #dailyTaskView, #subscriptionsVi
 }
 @media (max-width: 420px) {
   #subscriptionEditor #subscriptionForm > footer.subscription-editor-footer { padding: 12px 14px; }
-  #subscriptionForm > footer .subscription-footer-row { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
-  #subscriptionForm > footer .subscription-footer-primary { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 8px; width: 100%; }
+  #subscriptionEditor #subscriptionForm > footer .subscription-footer-row { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+  #subscriptionEditor #subscriptionForm > footer .subscription-footer-primary { flex-direction: column-reverse; align-items: stretch; gap: 8px; width: 100%; }
   #subscriptionForm > footer .subscription-footer-primary .button,
   #subscriptionForm > footer .subscription-footer-row > .subscription-delete { width: 100%; }
   #subscriptionForm > footer .subscription-footer-row > .subscription-delete { text-align: center; }
@@ -1411,4 +1411,40 @@ body:has(#newsView.active) #workspaceShell #newsView .news-live-grid:has(> :is(.
   #workspaceShell #dashboardView.active #clientDashboardPanel #clientDashboardContent .client-dashboard-chart-wrap svg {
     max-height: 90px;
   }
+}
+
+#contractMakerPanel .contract-maker-drafts { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 12px; border: 1px solid var(--refined-border); border-radius: 12px; background: var(--refined-surface); }
+#contractMakerPanel .contract-maker-drafts label { flex: 1 1 200px; min-width: 0; margin: 0; }
+#contractMakerPanel .contract-maker-drafts select { width: 100%; }
+#contractMakerPanel .contract-maker-branding { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 10px; }
+#contractMakerPanel .contract-maker-branding label { flex: 0 1 220px; min-width: 0; margin: 0; }
+#contractMakerPanel .contract-maker-branding label[hidden] { display: none; }
+#contractMakerPanel .contract-maker-branding :is(select, input) { max-width: 100%; }
+#contractMakerPanel :is(.contract-maker-status, .contract-maker-credit) { margin: 8px 0; color: var(--refined-muted); font-size: 12px; }
+#contractMakerPanel .contract-maker-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 12px; align-items: start; }
+#contractMakerForm { display: grid; min-width: 0; gap: 8px; }
+#contractMakerForm details { border: 1px solid var(--refined-border); border-radius: 12px; background: var(--refined-surface); }
+#contractMakerForm summary { padding: 12px; cursor: pointer; font-weight: 650; }
+#contractMakerForm .contract-maker-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 12px 12px; }
+#contractMakerForm .form-field { min-width: 0; margin: 0; }
+#contractMakerForm .contract-maker-wide { grid-column: 1 / -1; }
+#contractMakerForm input, #contractMakerForm textarea { min-width: 0; width: 100%; }
+#contractMakerForm small { color: var(--refined-muted); font-weight: 400; line-height: 1.4; }
+#contractMakerPanel .contract-maker-preview { min-width: 0; max-height: min(720px, 72vh); overflow: auto; padding: 12px; border: 1px solid var(--refined-border); border-radius: 12px; background: var(--refined-soft); }
+#contractMakerPanel .contract-maker-paper { padding: clamp(14px, 3vw, 30px); border-radius: 6px; background: #fff; color: #171b25; font: 12pt/1.55 Helvetica, Arial, sans-serif; overflow-wrap: anywhere; white-space: pre-wrap; }
+#contractMakerPanel .contract-maker-paper :is(h4, h5) { color: #171b25; font: 700 12pt/1.35 Helvetica, Arial, sans-serif; }
+#contractMakerPanel .contract-maker-paper h4 { margin: 0 0 4px; }
+#contractMakerPanel .contract-maker-paper h5 { margin: 16px 0 6px; }
+#contractMakerPanel .contract-maker-paper .contract-maker-agreement-title { margin: 0 0 12px; text-align: center; }
+#contractMakerPanel .contract-maker-paper p { margin: 0 0 9px; text-align: justify; }
+#contractMakerPanel .contract-maker-letterhead { display: flex; align-items: center; gap: 15px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #d9e0e9; }
+#contractMakerPanel .contract-maker-logo { width: 56px; height: 56px; object-fit: contain; flex: 0 0 56px; }
+#contractMakerPanel .contract-maker-letterhead-contact { color: #555e6c; line-height: 1.35; }
+#contractMakerPanel .contract-maker-editable { color: #0066cc; }
+#contractMakerPanel .contract-maker-paper .contract-maker-signature { margin-block: 12px; text-align: left; }
+@media (max-width: 1150px) {
+  #contractMakerPanel .contract-maker-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  #contractMakerForm .contract-maker-fields { grid-template-columns: minmax(0, 1fr); }
 }

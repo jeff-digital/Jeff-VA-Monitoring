@@ -1121,6 +1121,7 @@
       }
       client.auth.onAuthStateChange((event, session) => {
         if (event === 'SIGNED_OUT' && currentUser) {
+          clearGmailSession(currentUser.id);
           if(typeof browserDrafts!=='undefined')browserDrafts.signOut();
           dataReady = false;
           setAuthenticated(false);

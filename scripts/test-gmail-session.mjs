@@ -39,6 +39,7 @@ const storage = map => ({ getItem: key => map.get(key) ?? null, setItem: (key, v
 function browser() {
   const context = vm.createContext({ localStorage: storage(persistent), sessionStorage: storage(new Map()),
     currentUser: { id: 'user-a' }, gmailAccessToken: null, gmailReconnectRequired: false,
+    gmailSyncTimer: null, gmailSyncTriggerTimer: null, clearInterval, clearTimeout,
     GMAIL_TOKEN_SESSION_KEY: 'token', GMAIL_CONNECTED_KEY: 'connected', GMAIL_RECONNECT_REQUIRED_KEY: 'reconnect' });
   vm.runInContext(helpers, context);
   return context;
@@ -52,6 +53,7 @@ reopened.captureGoogleSession({ user: { id: 'user-a' }, provider_token: 'old-pro
 assert.equal(reopened.gmailAccessToken, 'fresh', 'old Supabase provider tokens must not overwrite renewed Gmail tokens');
 reopened.saveGmailCredentials('user-a', 'new-access', '', 3600);
 assert.equal(reopened.readGmailCredentials().refreshToken, 'offline-refresh', 'renewal preserves offline permission');
+assert.equal(first.sessionStorage.getItem('token'), null, 'no duplicate access-token copy in session storage');
 persistent.delete('jeff-va-gmail-credentials-v2:user-a');
 assert.equal(browser().readGmailCredentials(), null);
 
@@ -79,6 +81,27 @@ await callbackBrowser.restoreSupabaseSession();
 assert.ok(callbackSet, 'new callback must replace an existing dashboard session');
 assert.equal(callbackBrowser.readGmailCredentials().token, 'google-access');
 assert.equal(callbackBrowser.readGmailCredentials().refreshToken, 'google-offline');
+
+// A renewal started before sign-out cannot put credentials back afterward.
+let finishRenewal;
+let markRenewalStarted;
+const renewalStarted = new Promise(resolve => { markRenewalStarted = resolve; });
+Object.assign(callbackBrowser, {
+  AbortSignal,
+  fetch: () => new Promise(resolve => { finishRenewal = resolve; markRenewalStarted(); })
+});
+vm.runInContext(source.slice(source.indexOf('  async function renewGmailAccess('),
+  source.indexOf("  $('#emailComposeModal').addEventListener('close'")), callbackBrowser);
+const pendingRenewal = callbackBrowser.renewGmailAccess();
+await renewalStarted;
+callbackBrowser.sessionStorage.setItem('token', 'old-tab-token');
+callbackBrowser.clearGmailSession('user-a');
+finishRenewal(Response.json({ access_token: 'late-token', expires_in: 3600 }));
+await assert.rejects(pendingRenewal, /session ended/);
+assert.equal(callbackBrowser.gmailAccessToken, null);
+assert.equal(callbackBrowser.readGmailCredentials(), null);
+assert.equal(callbackBrowser.sessionStorage.getItem('token'), null);
+assert.equal(callbackBrowser.sessionStorage.getItem('connected'), null);
 
 // Transient errors must not turn a usable Google grant into a disconnected state.
 const recovery = source.slice(source.indexOf('  async function refreshGmailAuthorization('), source.indexOf('  async function fetchGmailJson('));

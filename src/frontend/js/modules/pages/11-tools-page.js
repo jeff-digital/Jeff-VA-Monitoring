@@ -379,6 +379,7 @@
   updateSalaryCalculator();
 
   const careerToolDescriptions = {
+    'contract-maker': 'Fill in the blue fields, add the client’s scope of work, and download the agreement.',
     'cover-letter': 'Create a tailored introduction, then download it as a Word document or PDF.',
     scripts: 'Save useful responses and talking points so you can find the right words faster.',
     templates: 'Preview your email templates with sample details before sending a test to yourself.',
@@ -407,6 +408,7 @@
     $('#uploadDocumentButton').hidden = selectedPanel !== 'documents' || !(data.personalDocuments || []).length;
     // The A4 preview fits a different available area after switching tools.
     if (selectedPanel === 'cover-letter') requestAnimationFrame(fitCoverLetterPreview);
+    if (selectedPanel === 'contract-maker') refreshContractMaker();
     if (selectedPanel === 'salary') refreshCalculatorRate();
   }
 

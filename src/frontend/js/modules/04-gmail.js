@@ -81,6 +81,21 @@
   const GMAIL_TOKEN_SESSION_KEY = 'jeff-va-gmail-token-session-v1';
   const GMAIL_RECONNECT_REQUIRED_KEY = 'jeff-va-gmail-reconnect-required-v1';
   const GMAIL_CREDENTIALS_KEY = 'jeff-va-gmail-credentials-v2:';
+  let gmailCredentialGeneration = 0;
+
+  function clearGmailSession(userId) {
+    gmailCredentialGeneration++;
+    clearInterval(gmailSyncTimer);
+    clearTimeout(gmailSyncTriggerTimer);
+    gmailSyncTimer = null;
+    gmailSyncTriggerTimer = null;
+    gmailAccessToken = null;
+    gmailReconnectRequired = false;
+    if (userId) localStorage.removeItem(`${GMAIL_CREDENTIALS_KEY}${userId}`);
+    sessionStorage.removeItem(GMAIL_TOKEN_SESSION_KEY);
+    sessionStorage.removeItem(GMAIL_CONNECTED_KEY);
+    sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
+  }
 
   function saveGmailCredentials(userId, token, refreshToken, expiresIn = 3600) {
     if (!userId || !token) return;
@@ -91,7 +106,6 @@
     gmailAccessToken = token;
     gmailReconnectRequired = false;
     gmailFailureSignOutPending = false;
-    sessionStorage.setItem(GMAIL_TOKEN_SESSION_KEY, token);
     sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
     sessionStorage.setItem(GMAIL_CONNECTED_KEY, '1');
   }
@@ -115,6 +129,7 @@
 
   async function renewGmailAccess() {
     const userId = currentUser?.id;
+    const generation = gmailCredentialGeneration;
     const saved = readGmailCredentials();
     if (!saved?.refreshToken) {
       const error = new Error('Connect Gmail once to enable automatic renewal. Saved emails remain available.');
@@ -128,7 +143,9 @@
       body: JSON.stringify({ refreshToken: saved.refreshToken }), signal: AbortSignal.timeout(15000)
     });
     const result = await response.json().catch(() => ({}));
-    if (!userId || currentUser?.id !== userId) throw new Error('The account changed while Gmail was reconnecting.');
+    if (!userId || currentUser?.id !== userId || generation !== gmailCredentialGeneration) {
+      throw new Error('The session ended while Gmail was reconnecting.');
+    }
     if (!response.ok || !result.access_token) {
       const error = new Error(result.error || 'Automatic Gmail renewal is unavailable on this server.');
       error.reconnect = result.reconnect === true;
@@ -756,18 +773,23 @@
   function requestGmailAccessToken(prompt = '') {
     if (!window.google?.accounts?.oauth2 || !gmailConfigured()) return Promise.reject(new Error('Gmail is not configured.'));
     if (gmailTokenRequest) return gmailTokenRequest;
+    const userId = currentUser?.id;
+    const generation = gmailCredentialGeneration;
     gmailTokenRequest = new Promise((resolve, reject) => {
       const tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: window.GMAIL_CLIENT_ID,
         scope: GMAIL_SCOPE,
         callback: response => {
+          if (!userId || currentUser?.id !== userId || generation !== gmailCredentialGeneration) {
+            reject(new Error('The session ended while Gmail was connecting.'));
+            return;
+          }
           if (response.error || !response.access_token) {
             reject(new Error(response.error_description || response.error || 'Gmail authorization was not completed.'));
             return;
           }
           gmailAccessToken = response.access_token;
-          saveGmailCredentials(currentUser?.id, response.access_token, '', response.expires_in);
-          sessionStorage.setItem(GMAIL_TOKEN_SESSION_KEY, response.access_token);
+          saveGmailCredentials(userId, response.access_token, '', response.expires_in);
           sessionStorage.setItem(GMAIL_CONNECTED_KEY, '1');
           sessionStorage.removeItem(GMAIL_RECONNECT_REQUIRED_KEY);
           gmailReconnectRequired = false;
@@ -1215,6 +1237,7 @@
   }
 
   function initGmail() {
+    sessionStorage.removeItem(GMAIL_TOKEN_SESSION_KEY);
     setGmailSyncDisplay('checking');
     gmailReconnectRequired = sessionStorage.getItem(GMAIL_RECONNECT_REQUIRED_KEY) === '1';
     updateGmailConnectionUI(false);

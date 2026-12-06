@@ -159,9 +159,8 @@
     };
   }
 
-  function weeklyReportStatus(report, offset = weeklyReportOffset) {
-    if (offset < 0) return 'Viewing past week';
-    return new Date(`${report.range.end}T12:00:00`).getDay() === 0 ? 'Final' : 'In progress';
+  function weeklyReportStatus(offset = weeklyReportOffset) {
+    return offset < 0 ? 'Final' : 'In progress';
   }
 
   function weeklyEmptyRow(message, columns) {
@@ -239,10 +238,10 @@
     ].join('');
   }
 
-  function renderWeeklyReportStatus(element, report, offset) {
-    const status = weeklyReportStatus(report, offset);
-    element.textContent = offset < 0 ? 'Final' : status;
-    element.className = `weekly-report-status ${offset < 0 || status === 'Final' ? 'final' : 'in-progress'}`;
+  function renderWeeklyReportStatus(element, offset) {
+    const status = weeklyReportStatus(offset);
+    element.textContent = status;
+    element.className = `weekly-report-status ${offset < 0 ? 'final' : 'in-progress'}`;
   }
 
   function renderWeeklyReport() {
@@ -250,7 +249,7 @@
     const report = weeklyReportData();
     const previousReport = weeklyReportData(weeklyReportOffset - 1);
     $('#weeklyReportDate').textContent = weeklyRangeLabel(report.range);
-    renderWeeklyReportStatus($('#weeklyReportStatus'), report, weeklyReportOffset);
+    renderWeeklyReportStatus($('#weeklyReportStatus'), weeklyReportOffset);
     $('#showCurrentWeeklyReport').disabled = weeklyReportOffset === 0;
     $('#nextWeeklyReport').disabled = weeklyReportOffset === 0;
     $('#weeklyReportHistory').innerHTML = weeklyHistoryOptions();
@@ -403,7 +402,7 @@
     const report = weeklyReportData(0);
     weeklyReportPreviewTrigger = trigger?.getClientRects().length ? trigger : document.activeElement;
     $('#weeklyReportPreviewDate').textContent = weeklyRangeLabel(report.range);
-    renderWeeklyReportStatus($('#weeklyReportPreviewStatus'), report, 0);
+    renderWeeklyReportStatus($('#weeklyReportPreviewStatus'), 0);
     $('#weeklyReportPreviewMetrics').innerHTML = weeklyReportMetricCards(report, weeklyReportData(-1));
     $('#weeklyReportPreviewLink').href = weeklyReportPath(report.range.start);
     preview.showModal();
@@ -592,7 +591,7 @@
     };
     const drawTable = (report, title, columns, rows) => {
       if (cursorY + 19 > footerTop) {
-        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset), true);
+        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset), true);
       }
       drawHeading(title);
       const tableX = margin;
@@ -626,7 +625,7 @@
           throw new Error('A report entry is too long to fit on one PDF page. Shorten the note or subject and try again.');
         }
         if (cursorY + rowHeight > footerTop - 3) {
-          beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset), true);
+          beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset), true);
           drawHeading(`${title} (continued)`);
           drawTableHeader();
         }
@@ -665,9 +664,9 @@
     const renderWeeklyDetails = report => {
       report.offset = report.offset ?? 0;
       if (pdf.getNumberOfPages() === 1 && cursorY === 0) {
-        drawBand('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset));
+        drawBand('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset));
       } else {
-        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report, report.offset));
+        beginPage('Weekly report', weeklyRangeLabel(report.range), weeklyReportStatus(report.offset));
       }
       drawMetricCards([
         ['Total activities', report.activities.length],

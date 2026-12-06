@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="/css/styles.css?v=20261204-weekly-report-page" />
     <link rel="stylesheet" href="/css/login-layout.css?v=20261101" />
     <link rel="stylesheet" href="/css/responsive-layout.css?v=20261204-weekly-report-page" />
-    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261130-subscriptions-layout" />
+    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261205-contract-letterhead" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" />
   </head>
   <body class="workspace-starting">
@@ -796,10 +796,11 @@
           <section class="panel documents-page-panel">
             <div class="career-tools-layout">
             <div class="career-tools-navigation">
-              <label class="career-tool-picker" for="careerToolSelect"><span>Choose a tool</span><select id="careerToolSelect"><option value="cover-letter">Cover letter</option><option value="scripts">Reusable scripts</option><option value="templates">Email templates</option><option value="documents">My documents</option><option value="links">Saved links</option><option value="invoices">Invoice history</option><option value="salary">Salary calculator</option></select></label>
+              <label class="career-tool-picker" for="careerToolSelect"><span>Choose a tool</span><select id="careerToolSelect"><option value="cover-letter">Cover letter</option><option value="contract-maker">Contract PDF Maker</option><option value="scripts">Reusable scripts</option><option value="templates">Email templates</option><option value="documents">My documents</option><option value="links">Saved links</option><option value="invoices">Invoice history</option><option value="salary">Salary calculator</option></select></label>
             <div class="documents-tabs" role="tablist" aria-label="Career tools" aria-orientation="vertical">
               <span class="career-tool-group" aria-hidden="true">CREATE &amp; PREPARE</span>
               <button class="documents-tab active" type="button" role="tab" aria-selected="true" data-documents-tab="cover-letter"><i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Cover letter<small>Build your introduction</small></span></button>
+              <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="contract-maker"><i class="fa-regular fa-file-pdf" aria-hidden="true"></i><span>Contract PDF Maker<small>Prepare a client agreement</small></span></button>
               <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="scripts"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i><span>Reusable scripts<small>Keep your best responses</small></span></button>
               <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="templates"><i class="fa-regular fa-copy" aria-hidden="true"></i><span>Email templates<small>Preview before you send</small></span></button>
               <span class="career-tool-group" aria-hidden="true">YOUR RESOURCES</span>
@@ -836,6 +837,27 @@
                   <div class="cover-letter-preview-stage" id="coverLetterPreviewStage"><article class="cover-letter-page" id="coverLetterPreview"></article></div>
                 </section>
               </div>
+            </div>
+            <div class="documents-tab-panel hidden" id="contractMakerPanel" data-documents-panel="contract-maker">
+              <div class="documents-subsection-head"><h3>Contract PDF Maker</h3><button class="button button-primary" id="contractMakerDownload" type="submit" form="contractMakerForm" aria-describedby="contractMakerDownloadHelp"><i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Download PDF</button></div>
+              <p class="contract-maker-status" id="contractMakerDownloadHelp">Leave the fields empty to download a blank template. Blue text in the preview marks editable details.</p>
+              <div class="contract-maker-drafts">
+                <label class="form-field"><span>Client drafts</span><select id="contractMakerDraft"><option value="">New contract</option></select></label>
+                <button class="button button-secondary" type="button" id="newContractMakerDraft">New contract</button>
+                <button class="button button-secondary" type="button" id="saveContractMakerDraft">Save draft</button>
+              </div>
+              <div class="contract-maker-branding">
+                <label class="form-field"><span>Logo on agreement</span><select id="contractMakerLogoMode"><option value="default">My Jeff VA logo</option><option value="custom">Custom logo</option><option value="none">No logo</option></select></label>
+                <label class="form-field" id="contractMakerLogoField" hidden><span>Upload PNG or JPG</span><input id="contractMakerLogoFile" type="file" accept="image/png,image/jpeg" /></label>
+              </div>
+              <p class="contract-maker-status" id="contractMakerStatus" role="status">Drafts save on this device.</p>
+              <div class="contract-maker-layout">
+                <form id="contractMakerForm" aria-label="Contract details" novalidate></form>
+                <section class="contract-maker-preview" aria-label="Contract preview">
+                  <article class="contract-maker-paper" id="contractMakerPreview"></article>
+                </section>
+              </div>
+              <p class="contract-maker-credit">Based on a template by Katam-Bray Learning Portal.</p>
             </div>
             <div class="documents-tab-panel hidden" id="scriptsPanel" data-documents-panel="scripts">
               <div class="scripts-section">
@@ -2049,6 +2071,6 @@
     <script src="/js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
     <script src="/js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
     <script src="/js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
-    <script src="/js/app.js?v=20261204-weekly-report-page"></script>
+    <script src="/js/app.js?v=20261205-contract-letterhead"></script>
   </body>
 </html>

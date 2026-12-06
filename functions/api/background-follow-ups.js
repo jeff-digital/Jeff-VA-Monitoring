@@ -131,7 +131,7 @@ export async function coordinateBackgroundFollowUps(storage, env, input) {
     return json({ configured: backgroundFollowUpReady(env), enabled: Boolean(config?.enabled && followUpsEnabled), walletMonthlyReportEnabled: Boolean(config?.walletMonthlyReportEnabled),
       subscriptionExpiryEmailEnabled: Boolean(config?.subscriptionExpiryEmailEnabled),
       subscriptionExpiryEmailAutoDisabled: Boolean(config?.subscriptionExpiryEmailAutoDisabled),
-      backgroundGmailConnected: Boolean(config?.token && config?.userId === input.userId),
+      backgroundGmailConnected: Boolean(config?.token && config?.userId === input.userId && config.status !== 'reconnect'),
       walletMonthlyReportLastSentAt: walletMonthly?.status === 'sent' ? walletMonthly.sentAt : '', walletMonthlyReportLastStatus: walletMonthly?.status || '',
       subscriptionExpiryLastSentAt: subscriptionLastSent?.sentAt || '', subscriptionExpiryLastStatus: subscriptionStatus,
       email: config?.email || '',

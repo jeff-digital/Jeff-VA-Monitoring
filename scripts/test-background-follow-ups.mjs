@@ -182,7 +182,12 @@ try {
   assert.equal(f.control.sends, 1, 'A database failure does not lose the receipt or send twice');
   assert.equal((await (await f.api()).json()).recent[0].synced, true);
   f = fixture(); await f.enable(); f.control.refreshRejected = true; await f.alarm();
-  assert.equal((await (await f.api()).json()).status, 'reconnect');
+  const revokedStatus = await (await f.api()).json();
+  assert.equal(revokedStatus.status, 'reconnect');
+  assert.equal(revokedStatus.backgroundGmailConnected, false);
+  const readsAfterRevocation = f.control.reads;
+  await f.alarm();
+  assert.equal(f.control.reads, readsAfterRevocation, 'Revoked grants remain paused if another alarm fires');
   assert.equal((await (await f.api()).json()).enabled, false, 'Revoked Gmail access pauses background sending');
   f = fixture(); await f.enable(); f.control.deleted = true; await f.alarm();
   assert.equal(await f.storage().get('background-follow-up-config'), undefined, 'Deleting the workspace removes its encrypted connection');
