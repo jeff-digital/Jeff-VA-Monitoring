@@ -203,6 +203,7 @@
   let showingHiredClientList = false;
 
   const hiredLayoutKey = 'jeff-va-client-list-layout';
+  let endedCardsExpanded = true;
   let hiredListLayout = 'cards';
   try {
     if (localStorage.getItem(hiredLayoutKey) === 'table') hiredListLayout = 'table';
@@ -258,9 +259,15 @@
       } else {
         target.innerHTML = [
           ...nonEndedClients.map(renderActiveClientCard),
-          ...(endedClients.length ? [`<h3 class="hired-ended-heading">Ended (${endedClients.length})</h3>`, ...endedClients.map(renderActiveClientCard)] : [])
+          endedClients.length ? `<details class="hired-ended-group" ${endedCardsExpanded || query || !nonEndedClients.length ? 'open' : ''}>
+            <summary>Ended contracts <span>${endedClients.length}</span></summary>
+            <div class="hired-ended-grid">${endedClients.map(renderActiveClientCard).join('')}</div>
+          </details>` : ''
         ].join('');
       }
+      target.querySelector('.hired-ended-group')?.addEventListener('toggle', event => {
+        if (!query && nonEndedClients.length) endedCardsExpanded = event.currentTarget.open;
+      });
       renderHiredClientAvatars();
       return;
     }
@@ -341,12 +348,12 @@
     const website = String(item.website || '').trim();
     const websiteMarkup = website && !/^n\/?a$/i.test(website)
       ? `<a class="hired-card-website" href="${escapeHtml(normalizeUrl(website))}" target="_blank" rel="noopener"><i class="fa-solid fa-globe" aria-hidden="true"></i><span>${escapeHtml(website)}</span></a>`
-      : `<button class="hired-card-add-field" type="button" data-hired-edit="${escapeHtml(item.id)}">Add website</button>`;
+      : `<button class="hired-card-add-field" type="button" data-hired-edit="${escapeHtml(item.id)}"><i class="fa-solid fa-globe" aria-hidden="true"></i>Add website</button>`;
     const missing = label => `<span aria-label="${label} unavailable">—</span>`;
     const matchCount = matchingEmailsForApplication(item)
       .filter(emailItem => !isSentEmail(emailItem)).length;
     const emailLabel = plural(matchCount, 'email');
-    const emailIcon = `<i class="fa-regular fa-envelope" aria-hidden="true"></i>${matchCount}`;
+    const emailIcon = `<i class="fa-regular fa-envelope" aria-hidden="true"></i>${emailLabel}`;
     const matchMarkup = matchCount
       ? `<button class="hired-card-match" type="button" data-application-emails="${escapeHtml(item.id)}" title="${emailLabel}" aria-label="View ${emailLabel} for ${escapeHtml(clientDisplayName)}">${emailIcon}</button>`
       : `<span class="hired-card-match" role="group" title="${emailLabel}" aria-label="${emailLabel}">${emailIcon}</span>`;
@@ -356,23 +363,25 @@
       : followUpTimeZone(item);
     const timeZoneMarkup = timeZoneLabel
       ? `<span class="hired-card-timezone"><i class="fa-regular fa-clock" aria-hidden="true"></i><span data-client-timezone-text>${escapeHtml(timeZoneLabel)}</span>${timeZone?.localTime && !contractEnded ? renderClientOnlineStatus(item, false) : ''}</span>`
-      : `<button class="hired-card-add-field" type="button" data-hired-edit="${escapeHtml(item.id)}">Add timezone</button>`;
+      : `<button class="hired-card-add-field" type="button" data-hired-edit="${escapeHtml(item.id)}"><i class="fa-regular fa-clock" aria-hidden="true"></i>Add timezone</button>`;
     const clientSubtitle = [item.contact !== clientDisplayName ? item.contact : '', item.role].filter(Boolean).join(' · ');
     return `<article class="hired-card${contractEnded ? ' contract-ended-card' : ''}" data-hired-select="${escapeHtml(item.id)}">
       <span role="link" tabindex="0" class="hired-card-open" aria-label="View details for ${escapeHtml(clientDisplayName)}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span>
-      <span class="hired-card-heading"><span class="hired-card-profile">${renderHiredListAvatar(item, clientDisplayName)}<span class="hired-card-identity"><strong class="client-card-title hired-client-contact-name" title="${escapeHtml(clientDisplayName)}">${escapeHtml(clientDisplayName)}</strong><span class="client-card-subtitle">${clientSubtitle ? escapeHtml(clientSubtitle) : missing('Contact and role')}</span></span></span></span>
-      <span class="hired-card-status-line">
-        ${status}
-        <span><i class="fa-regular fa-calendar" aria-hidden="true"></i> Since ${activeSince ? escapeHtml(emailDate(activeSince)) : missing('Start date')}</span>
+      <span class="hired-card-heading"><span class="hired-card-profile">${renderHiredListAvatar(item, clientDisplayName)}<span class="hired-card-identity"><strong class="client-card-title hired-client-contact-name" title="${escapeHtml(clientDisplayName)}">${escapeHtml(clientDisplayName)}</strong><span class="client-card-subtitle">${clientSubtitle ? escapeHtml(clientSubtitle) : missing('Contact and role')}</span></span></span>${status}</span>
+      <span class="hired-card-contract-summary">
+        <span><small>${rate ? (item.salaryType === 'hourly' ? 'Hourly rate' : 'Monthly rate') : 'Rate'}</small>
+          ${rate ? `<strong>${escapeHtml(rate)}</strong>` : `<button class="hired-card-add-field" type="button" data-hired-edit="${escapeHtml(item.id)}">+ Set rate</button>`}
+        </span>
+        <span><small>Contract end</small><strong>${escapeHtml(end)}</strong></span>
       </span>
-      <span class="hired-card-contract-summary">${rate ? `<strong>${escapeHtml(rate)}</strong>` : `<span>Rate not set</span><button class="hired-card-add-field" type="button" data-hired-edit="${escapeHtml(item.id)}">Add rate</button>`}<span>${item.contractEndDate ? (contractEnded ? 'Ended ' : 'Ends ') : ''}${escapeHtml(end)}</span></span>
       <span class="hired-card-facts">
+        <span class="hired-card-contract"><i class="fa-regular fa-calendar" aria-hidden="true"></i>${activeSince ? 'Since ' + escapeHtml(emailDate(activeSince)) : 'Start date not set'}</span>
         ${websiteMarkup}
         ${timeZoneMarkup}
       </span>
       <span class="hired-card-footer"><span class="hired-card-counts">
         <span class="hired-card-task-count" role="group" aria-label="${plural(openTaskCount, 'open task')}" title="${plural(openTaskCount, 'open task')}"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span aria-hidden="true">${plural(openTaskCount, 'open task')}</span></span>
-        <span class="hired-card-files" role="group" title="${escapeHtml(plural(docs.length, 'file'))}" aria-label="${escapeHtml(plural(docs.length, 'file'))}"><i class="fa-regular fa-file" aria-hidden="true"></i><span aria-hidden="true">${docs.length}</span></span>${matchMarkup}
+        <span class="hired-card-files" role="group" title="${escapeHtml(plural(docs.length, 'file'))}" aria-label="${escapeHtml(plural(docs.length, 'file'))}"><i class="fa-regular fa-file" aria-hidden="true"></i><span aria-hidden="true">${plural(docs.length, 'file')}</span></span>${matchMarkup}
       </span></span>
     </article>`;
   }

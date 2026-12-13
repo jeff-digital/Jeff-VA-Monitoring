@@ -45,7 +45,7 @@ body:has(#hiredView.active:not(.client-focused)) #hiredView > .toolbar {
 body:has(#hiredView.active:not(.client-focused)) #hiredView > .toolbar .search-field { flex: 1 1 220px; max-width: 400px; min-width: 0; height: var(--workspace-filter-height); min-height: var(--workspace-filter-height); border-radius: 7px; }
 body:has(#hiredView.active:not(.client-focused)) #hiredView > .toolbar select { height: var(--workspace-filter-height); min-height: var(--workspace-filter-height); border-radius: 7px; font-size: 12px; }
 body:has(#hiredView.active:not(.client-focused)) #hiredView > .hired-panel { padding: 0; border: 0; background: transparent; box-shadow: none; }
-body:has(#hiredView.active:not(.client-focused)) #hiredList { grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+body:has(#hiredView.active:not(.client-focused)) #hiredList { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 body:has(#hiredView.active:not(.client-focused)) #hiredList .hired-card {
   display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 210px; height: 100%; padding: 20px;
   border: 1px solid var(--modern-border); border-radius: 12px; background: var(--modern-surface); box-shadow: 0 2px 6px #14234304;
@@ -1816,4 +1816,48 @@ body:has(#newsView.active) #workspaceShell #newsView .news-feed-scroll:has(.news
     & .search-field { max-width: none; }
     & .subscription-card { padding: 14px; }
   }
+}
+
+/* Active client directory */
+#workspaceShell #hiredView.active:not(.client-focused) #hiredList {
+  & .hired-ended-group { grid-column: 1 / -1; min-width: 0; }
+  & .hired-ended-group summary {
+    display: flex; align-items: center; gap: 8px; width: fit-content; padding: 4px;
+    font-size: 13px; font-weight: 600; color: var(--clients-muted); cursor: pointer;
+  }
+  & .hired-ended-group summary::-webkit-details-marker { display: none; }
+  & .hired-ended-group summary::before {
+    content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg); margin-inline-end: 3px;
+  }
+  & .hired-ended-group[open] summary::before { transform: rotate(45deg); }
+  & .hired-ended-group summary span { background: var(--theme-raised, #e6ebf5); padding: 2px 7px; border-radius: 10px; font-size: 11px; }
+  & .hired-ended-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 10px; }
+  & .hired-card { gap: 9px; padding: 14px 16px; border-radius: 14px; }
+  & .hired-card-heading { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+  & .hired-card-profile { min-width: 0; flex: 1 1 158px; align-items: center; gap: 11px; }
+  & .hired-card-avatar { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; }
+  & .client-card-title { font-size: 15px; font-weight: 650; line-height: 1.35; }
+  & :is(.client-card-title, .client-card-subtitle) { white-space: normal; overflow-wrap: anywhere; }
+  & .client-contract-status { flex-shrink: 0; margin: 1px 0 0; }
+  & .hired-card-contract-summary {
+    display: grid; grid-template-columns: 1.1fr 1fr; gap: 6px; align-items: stretch;
+    background: var(--refined-soft); border-radius: 9px; padding: 9px 12px;
+  }
+  & .hired-card-contract-summary > span { display: grid; align-content: start; gap: 3px; min-width: 0; }
+  & .hired-card-contract-summary > span + span { padding-left: 12px; border-left: 1px solid var(--modern-border); }
+  & .hired-card-contract-summary small { font-size: 11px; line-height: 1.4; }
+  & .hired-card-contract-summary strong { font-size: 13px; color: var(--modern-text); line-height: 1.4; overflow-wrap: anywhere; }
+  & .hired-card-contract-summary button { font-weight: 600; color: var(--clients-accent); }
+  & .hired-card-facts { gap: 6px; line-height: 1.35; font-size: 12px; }
+  & .hired-card-facts > * { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  & .hired-card-facts i { width: 14px; text-align: center; color: var(--clients-muted); }
+  & .hired-card-website span { overflow-wrap: anywhere; }
+  & .hired-card-footer { min-height: 0; padding-top: 9px; }
+  & .hired-card-counts { gap: 6px 12px; font-size: 11px; }
+  & .hired-card-counts > * { white-space: nowrap; }
+  & .hired-card-counts .hired-card-match { padding-inline: 0; }
+  & .hired-card-open i { bottom: 21px; }
+  & .contract-ended-card:not(:hover,:focus-within) { opacity: 1; background: var(--theme-surface, #fcfdff); }
+  & .contract-ended-card .hired-card-footer { opacity: 1; }
 }
