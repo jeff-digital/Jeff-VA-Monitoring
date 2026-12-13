@@ -33,5 +33,5 @@ assert.doesNotMatch(html, /Already done|Orphan task|Completed daily|Personal dai
 assert.match(html, /data-client-dashboard-attention="client-task" data-client-id="one" data-item-id="a"/);
 assert.match(html, /data-client-dashboard-attention="daily-task" data-client-id="one" data-item-id="e"/);
 context.renderClientDashboardTasks([]);
-assert.match($('#clientDashboardTaskList').innerHTML, /All caught up/);
+assert.match($('#clientDashboardTaskList').innerHTML, /No open client tasks\./);
 console.log('Client dashboard tasks passed: client grouping, deadlines, completion actions, escaping, unrelated/completed task exclusion and empty state.');

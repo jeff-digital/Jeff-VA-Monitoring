@@ -621,15 +621,17 @@
     if ($('#applicationEmailsModal').open) $('#applicationEmailsModal').close();
     if ($('#clientModal').open) $('#clientModal').close();
     const isSent = isSentEmail(emailItem);
-    const recipient = isSent ? emailItem.to : extractEmailAddress(emailItem.from);
-    $('#emailDetailEyebrow').textContent = isSent ? 'SENT EMAIL' : 'EMAIL DETAILS';
+    const replyAddress = extractEmailAddress(emailItem.from);
+    const canReply = !isSent && isEmailAddress(replyAddress) && !/^no[._-]?reply@/i.test(replyAddress);
     $('#emailDetailTitle').textContent = emailItem.subject || '(No subject)';
     $('#emailDetailFrom').textContent = isSent ? 'You' : (emailItem.from || 'Unknown sender');
-    $('#emailDetailTo').textContent = recipient || 'Not available';
+    $('#emailDetailTo').textContent = emailItem.to || 'Not available';
     $('#emailDetailDateLabel').textContent = isSent ? 'Sent' : 'Received';
-    $('#emailDetailDate').textContent = emailDate(emailItem.date);
-    $('#emailDetailBody').textContent = `${emailContentText(emailItem.body) || 'This inbox sync stores message headers only. Open the message in Gmail to read its full content.'}${emailItem.attachmentName ? `\n\nAttachment: ${emailItem.attachmentName}` : ''}`;
-    $('#emailDetailStatus').textContent = isSent ? 'This message was sent from Jeff VA.' : 'Reply from this client directly through Gmail.';
+    $('#emailDetailDate').textContent = [emailDate(emailItem.date), emailTime(emailItem.date)].filter(Boolean).join(' · ');
+    const body = $('#emailDetailBody');
+    const message = emailContentText(emailItem.body).replace(/\r\n?/g, '\n').replace(/\n(?:[\t ]*\n){2,}/g, '\n\n').trim();
+    body.textContent = `${message || 'No message text is saved.'}${emailItem.attachmentName ? `\n\nAttachment: ${emailItem.attachmentName}` : ''}`;
+    body.scrollTop = 0;
     const applicationAnalysis = isSent ? null : emailItem.applicationAiAnalysis;
     const analysis = isSent ? null : applicationAnalysis || emailItem.taskAiAnalysis;
     const assessmentMatches = !isSent && !analysis && typeof applicationAiSkipReason === 'function'
@@ -654,7 +656,7 @@
         : 'No rejection confirmed'} — ${applicationAnalysis.reason}${applicationAnalysis.evidence ? ` · From the email: “${applicationAnalysis.evidence}”` : ''}`
       : analysis ? `AI: ${analysis.purpose === 'work_task' && analysis.createTask ? 'Job-related work request' : analysis.purpose === 'uncertain' ? 'Needs your review' : analysis.purpose} — ${analysis.reason}` : pendingAssessment;
     const composeButton = $('#emailDetailComposeButton');
-    composeButton.hidden = isSent || !isEmailAddress(recipient);
+    composeButton.hidden = !canReply;
     composeButton.dataset.composeEmail = emailItem.id;
     $('#emailDetailModal').showModal();
     markInboxEmailOpened(emailItem);

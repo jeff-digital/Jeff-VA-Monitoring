@@ -42,15 +42,15 @@
   const quickSearchPages = [
     { id: 'dashboard', label: 'Dashboard', detail: 'Your overview', icon: 'fa-house' },
     { id: 'salary-calculator', label: 'Salary calculator', detail: 'Convert pay and money between currencies, including Philippine pesos', icon: 'fa-calculator' },
-    { id: 'applications', label: 'Applications', detail: 'Search and manage your pipeline', icon: 'fa-layer-group' },
+    { id: 'applications', label: 'Applications', detail: 'Search and manage your pipeline', icon: 'fa-file-lines' },
     { id: 'inbox', label: 'Email', detail: 'Open your email workspace', icon: 'fa-envelope' },
     { id: 'daily-task', label: 'Daily Tasks', detail: 'Review today’s tasks', icon: 'fa-list-check' },
-    { id: 'to-apply', label: 'To Apply', detail: 'Review application reminders', icon: 'fa-calendar-check' },
-    { id: 'hired', label: 'Active clients', detail: 'View your active client list', icon: 'fa-user-tie' },
+    { id: 'to-apply', label: 'To Apply', detail: 'Review application reminders', icon: 'fa-clipboard-list' },
+    { id: 'hired', label: 'Active clients', detail: 'View your active client list', icon: 'fa-user-check' },
     { id: 'documents', label: 'Tools', detail: 'Open your tools library', icon: 'fa-toolbox' },
-    { id: 'subscriptions', label: 'Account subscriptions', detail: 'Paid accounts, expiry dates and renewal decisions', icon: 'fa-credit-card' },
+    { id: 'subscriptions', label: 'Account subscriptions', detail: 'Paid accounts, expiry dates and renewal decisions', icon: 'fa-arrows-rotate' },
     { id: 'wallet', label: 'Wallet', detail: 'Income, expenses, salary and account balances', icon: 'fa-wallet' },
-    { id: 'weekly-report', label: 'Weekly report', detail: 'Review or export this week’s report', icon: 'fa-chart-column' },
+    { id: 'weekly-report', label: 'Weekly report', detail: 'Review or export this week’s report', icon: 'fa-calendar-week' },
     { id: 'settings', label: 'Settings', detail: 'Manage your workspace preferences', icon: 'fa-gear' }
   ];
 

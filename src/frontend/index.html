@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="/css/styles.css?v=20261204-weekly-report-page" />
     <link rel="stylesheet" href="/css/login-layout.css?v=20261101" />
     <link rel="stylesheet" href="/css/responsive-layout.css?v=20261204-weekly-report-page" />
-    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261205-contract-letterhead" />
+    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261214-subscriptions" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" />
   </head>
   <body class="workspace-starting">
@@ -85,18 +85,18 @@
           <div class="nav-group">
             <p class="nav-group-label">CLIENT MANAGEMENT</p>
             <a class="nav-link" href="/hired" data-view="hired" title="Active clients">
-              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-user-tie"></i></span><span class="nav-label">Active clients</span>
+              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span><span class="nav-label">Active clients</span>
               <span class="nav-count" id="navHiredCount">0</span>
             </a>
           </div>
           <div class="nav-group">
             <p class="nav-group-label">JOB SEARCH</p>
             <a class="nav-link" href="/applications" data-view="applications" title="Applications">
-              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span><span class="nav-label">Applications</span>
+              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-file-lines"></i></span><span class="nav-label">Applications</span>
               <span class="nav-count" id="navApplicationCount">0</span>
             </a>
             <a class="nav-link" href="/to-apply" data-view="to-apply" title="To apply">
-              <span class="nav-icon" aria-hidden="true"><i class="fa-regular fa-calendar-check"></i></span><span class="nav-label">To apply</span>
+              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-list"></i></span><span class="nav-label">To apply</span>
               <span class="nav-count" id="navToApplyCount">0</span>
             </a>
           </div>
@@ -106,7 +106,7 @@
               <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-wallet"></i></span><span class="nav-label">Wallet</span>
             </a>
             <a class="nav-link" href="/subscriptions" data-view="subscriptions" title="Account subscriptions">
-              <span class="nav-icon" aria-hidden="true"><i class="fa-regular fa-credit-card"></i></span><span class="nav-label">Subscriptions</span><span class="nav-count" id="navSubscriptionsCount">0</span>
+              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-arrows-rotate"></i></span><span class="nav-label">Subscriptions</span><span class="nav-count" id="navSubscriptionsCount">0</span>
             </a>
           </div>
         </nav>
@@ -205,7 +205,7 @@
                   <p>Within the next 30 days</p>
                 </article>
                 <article class="stat-card client-dashboard-kpi client-dashboard-kpi-ended">
-                  <div class="stat-label"><span class="stat-icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span> Contract ended</div>
+                  <div class="stat-label"><span class="stat-icon" aria-hidden="true"><i class="fa-solid fa-calendar-xmark"></i></span> Contract ended</div>
                   <strong id="clientDashboardEndedCount">0</strong>
                   <p id="clientDashboardEndedDetail">No ended contracts</p>
                 </article>
@@ -248,7 +248,7 @@
               </div>
               <div class="client-dashboard-bottom-grid">
                 <section class="client-dashboard-panel" aria-labelledby="clientDashboardActivityTitle">
-                  <header class="client-dashboard-panel-heading"><div><h2 id="clientDashboardActivityTitle">Recent activity</h2><span>Latest client updates and completed work</span></div></header>
+                  <header class="client-dashboard-panel-heading"><div><h2 id="clientDashboardActivityTitle">Recent activity</h2></div></header>
                   <div class="client-dashboard-activity-list" id="clientDashboardActivityList"></div>
                 </section>
                 <section class="client-dashboard-panel" aria-labelledby="clientDashboardHoursTitle">
@@ -287,16 +287,19 @@
           <div class="application-dashboard-main">
           <section class="stat-grid" aria-label="Pipeline summary">
             <article class="stat-card">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h6"/></svg>
               <div class="stat-label">Applications</div>
               <strong id="totalApplications">0</strong>
               <p id="applicationsDetail">No applications tracked yet</p>
             </article>
             <article class="stat-card">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 3 10l8 3 3 8z M11 13 21 3"/></svg>
               <div class="stat-label">Applied today</div>
               <strong id="conversationClients">0</strong>
               <p id="conversationDetail">Applications submitted today</p>
             </article>
             <article class="stat-card">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>
               <div class="stat-label">Follow-ups</div>
               <strong id="followUpClients">0</strong>
               <p id="followUpDetail">Applications to revisit soon</p>
@@ -807,7 +810,7 @@
               <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="documents"><i class="fa-regular fa-folder-open" aria-hidden="true"></i><span>My documents<small>Find your saved files</small></span></button>
               <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="links"><i class="fa-solid fa-link" aria-hidden="true"></i><span>Saved links<small>Docs, portfolios &amp; more</small></span></button>
               <span class="career-tool-group" aria-hidden="true">PAY &amp; BILLING</span>
-              <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="invoices"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><span>Invoice history<small>Review sent invoices</small></span></button>
+              <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="invoices"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i><span>Invoice history<small>Review sent invoices</small></span></button>
               <button class="documents-tab" type="button" role="tab" aria-selected="false" data-documents-tab="salary"><i class="fa-solid fa-calculator" aria-hidden="true"></i><span>Salary calculator<small>Understand your rates</small></span></button>
             </div>
             </div>
@@ -839,21 +842,25 @@
               </div>
             </div>
             <div class="documents-tab-panel hidden" id="contractMakerPanel" data-documents-panel="contract-maker">
-              <div class="documents-subsection-head"><h3>Contract PDF Maker</h3><button class="button button-primary" id="contractMakerDownload" type="submit" form="contractMakerForm" aria-describedby="contractMakerDownloadHelp"><i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Download PDF</button></div>
-              <p class="contract-maker-status" id="contractMakerDownloadHelp">Leave the fields empty to download a blank template. Blue text in the preview marks editable details.</p>
+              <div class="documents-subsection-head"><h3>Contract PDF Maker</h3><button class="button button-primary" id="contractMakerDownload" type="submit" form="contractMakerForm" aria-describedby="contractMakerDownloadHelp"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span>Download PDF</span></button></div>
+              <p class="contract-maker-status" id="contractMakerDownloadHelp">Blue fields update the preview. Unfilled terms may appear in brackets. <button type="button" id="contractBlank">Download blank template</button></p>
               <div class="contract-maker-drafts">
                 <label class="form-field"><span>Client drafts</span><select id="contractMakerDraft"><option value="">New contract</option></select></label>
                 <button class="button button-secondary" type="button" id="newContractMakerDraft">New contract</button>
                 <button class="button button-secondary" type="button" id="saveContractMakerDraft">Save draft</button>
+                <span class="contract-maker-status" id="contractMakerStatus" role="status">Drafts save on this device.</span>
               </div>
               <div class="contract-maker-branding">
                 <label class="form-field"><span>Logo on agreement</span><select id="contractMakerLogoMode"><option value="default">My Jeff VA logo</option><option value="custom">Custom logo</option><option value="none">No logo</option></select></label>
                 <label class="form-field" id="contractMakerLogoField" hidden><span>Upload PNG or JPG</span><input id="contractMakerLogoFile" type="file" accept="image/png,image/jpeg" /></label>
               </div>
-              <p class="contract-maker-status" id="contractMakerStatus" role="status">Drafts save on this device.</p>
+              <div class="contract-switch" role="group" aria-label="Contract view">
+                <button type="button" aria-pressed="true" aria-controls="contractMakerForm">Form</button>
+                <button type="button" aria-pressed="false" aria-controls="contractPreviewPane">Preview</button>
+              </div>
               <div class="contract-maker-layout">
                 <form id="contractMakerForm" aria-label="Contract details" novalidate></form>
-                <section class="contract-maker-preview" aria-label="Contract preview">
+                <section id="contractPreviewPane" class="contract-maker-preview" aria-label="Contract preview">
                   <article class="contract-maker-paper" id="contractMakerPreview"></article>
                 </section>
               </div>
@@ -951,11 +958,11 @@
         <!-- Subscriptions page -->
         <section class="view subscriptions-view" id="subscriptionsView" data-view-panel="subscriptions" data-page="subscriptions">
           <div class="subscriptions-toolbar">
+            <p class="subscriptions-count" id="subscriptionCount" role="status" aria-live="polite"></p>
             <label class="search-field"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="subscriptionSearch" placeholder="Search service or account" aria-label="Search subscriptions" /></label>
             <label><span class="sr-only">Filter subscriptions by status</span><select id="subscriptionFilter"><option value="all">All subscriptions</option><option value="active">Active</option><option value="soon">Expiring soon</option><option value="expired">Expired</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
           </div>
           <div class="subscriptions-summary" id="subscriptionSummary" aria-label="Subscription overview"></div>
-          <p class="subscriptions-count" id="subscriptionCount" role="status" aria-live="polite"></p>
           <div class="subscriptions-grid" id="subscriptionList"></div>
           <dialog class="subscription-editor" id="subscriptionEditor" aria-labelledby="subscriptionEditorTitle">
             <form id="subscriptionForm">
@@ -1960,19 +1967,18 @@
     <dialog class="modal email-detail-modal" id="emailDetailModal" aria-labelledby="emailDetailTitle">
       <form method="dialog">
         <div class="modal-heading">
-          <div><p class="eyebrow" id="emailDetailEyebrow">EMAIL DETAILS</p><h2 id="emailDetailTitle">Email</h2></div>
+          <h2 id="emailDetailTitle">Email</h2>
+          <button class="icon-button email-detail-close" type="submit" value="cancel" aria-label="Close message" autofocus>×</button>
         </div>
-        <div class="email-detail-meta">
-          <div><span>From</span><strong id="emailDetailFrom"></strong></div>
-          <div><span>To</span><strong id="emailDetailTo"></strong></div>
-          <div><span id="emailDetailDateLabel">Date</span><strong id="emailDetailDate"></strong></div>
-        </div>
-        <div class="email-detail-body" id="emailDetailBody"></div>
-        <p class="compose-status" id="emailDetailStatus" role="status"></p>
+        <dl class="email-detail-meta">
+          <dt>From</dt><dd id="emailDetailFrom"></dd>
+          <dt>To</dt><dd id="emailDetailTo"></dd>
+          <dt id="emailDetailDateLabel">Date</dt><dd id="emailDetailDate"></dd>
+        </dl>
+        <div class="email-detail-body" id="emailDetailBody" role="region" aria-label="Message body" tabindex="0"></div>
         <p class="email-task-source" id="emailDetailAiStatus" hidden></p>
         <div class="modal-actions">
-          <button class="button button-secondary" value="cancel" type="submit">Close</button>
-          <button class="button button-primary" type="button" id="emailDetailComposeButton">Send email</button>
+          <button class="button button-primary" type="button" id="emailDetailComposeButton">Reply</button>
         </div>
       </form>
     </dialog>
@@ -2071,6 +2077,6 @@
     <script src="/js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
     <script src="/js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
     <script src="/js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
-    <script src="/js/app.js?v=20261205-contract-letterhead"></script>
+    <script src="/js/app.js?v=20261214-subscriptions"></script>
   </body>
 </html>

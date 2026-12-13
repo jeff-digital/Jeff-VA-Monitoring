@@ -38,11 +38,17 @@
     const query = $('#subscriptionSearch').value.trim().toLowerCase(), filter = $('#subscriptionFilter').value;
     const summary = $('#subscriptionSummary');
     const focusedStatus = summary.contains(document.activeElement) ? document.activeElement.dataset.subscriptionStatus : '';
+    const icons = {
+      active: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6',
+      soon: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+      expired: 'M12 3 2 21h20L12 3z M12 9v5 M12 17v.1',
+      completed: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4'
+    };
     summary.innerHTML = [['active', 'Active', states.filter(state => ['active', 'soon'].includes(state.key)).length],
       ['soon', 'Expiring soon', states.filter(state => state.key === 'soon').length],
       ['expired', 'Expired', states.filter(state => state.key === 'expired').length],
       ['completed', 'Completed', states.filter(state => state.key === 'completed').length]]
-      .map(([key, label, count]) => `<button type="button" data-subscription-status="${key}" aria-pressed="${filter === key}"><span>${label}</span><strong>${count}</strong></button>`).join('');
+      .map(([key, label, count]) => `<button type="button" data-subscription-status="${key}" aria-pressed="${filter === key}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg><span>${label}</span><strong>${count}</strong></button>`).join('');
     if (focusedStatus) summary.querySelector(`[data-subscription-status="${focusedStatus}"]`)?.focus();
     $('#subscriptionsView').dispatchEvent(new Event('application-controls-refresh'));
     const visible = records.filter(item => [item.name, item.account].join(' ').toLowerCase().includes(query))
@@ -54,10 +60,10 @@
       const name = item.name || 'Untitled account', id = escapeHtml(item.id);
       const end = subscriptionDateValue(item.expiryDate), start = Date.parse(item.createdAt), now = subscriptionDateValue(subscriptionToday());
       const progress = Number.isFinite(start) && end > start ? Math.round(Math.max(0, Math.min(1, (now - start) / (end - start))) * 100) : null;
-      return `<article class="subscription-card" data-state="${status.key}"><button class="subscription-card-open" type="button" data-subscription-edit="${id}" aria-label="Edit ${escapeHtml(name)}" aria-haspopup="dialog"></button><div class="subscription-card-heading"><span class="subscription-avatar" aria-hidden="true" style="--subscription-hue:${clientAvatarHue(name) * 24}">${escapeHtml(clientInitials(name))}</span><div><h2>${escapeHtml(name)}</h2><p>${escapeHtml(item.account || '')}</p></div><span class="subscription-status">${status.label}</span></div>
-        <div class="subscription-expiry"><span>End of subscription</span><strong>${Number.isFinite(end) ? escapeHtml(formatDate(item.expiryDate)) : 'Not set'}</strong><small>${escapeHtml(status.detail)}</small></div>
-        ${progress !== null && status.key !== 'cancelled' ? `<progress class="subscription-renewal-progress" max="100" value="${progress}" aria-label="Time elapsed since this subscription was added"></progress>` : ''}
-        <footer><details class="subscription-card-menu"><summary aria-label="Actions for ${escapeHtml(name)}">⋯</summary><div><button type="button" data-subscription-edit="${id}">Edit</button><button type="button" data-subscription-renew="${id}">Renew</button><button type="button" data-subscription-complete="${id}">${item.completed ? 'Reopen' : 'Mark complete'}</button><button type="button" data-subscription-delete="${id}">Delete</button></div></details></footer></article>`;
+      return `<article class="subscription-card" data-state="${status.key}"><button class="subscription-card-open" type="button" data-subscription-edit="${id}" aria-label="Edit ${escapeHtml(name)}" aria-haspopup="dialog"></button><div class="subscription-card-heading"><span class="subscription-avatar" aria-hidden="true" style="--subscription-hue:${clientAvatarHue(name) * 24}">${escapeHtml(clientInitials(name.replace(/[()]/g, '')))}</span><div><h2>${escapeHtml(name)}</h2><p>${escapeHtml(item.account || '')}</p></div><details class="subscription-card-menu"><summary aria-label="Actions for ${escapeHtml(name)}">⋯</summary><div><button type="button" data-subscription-edit="${id}">Edit</button><button type="button" data-subscription-renew="${id}">Renew</button><button type="button" data-subscription-complete="${id}">${item.completed ? 'Reopen' : 'Mark complete'}</button><button type="button" data-subscription-delete="${id}">Delete</button></div></details></div>
+        <div class="subscription-expiry"><span class="subscription-status">${status.label}</span><strong><span>End date · </span>${Number.isFinite(end) ? escapeHtml(formatDate(item.expiryDate)) : 'Not set'}</strong><small>${escapeHtml(status.detail)}</small></div>
+        ${progress !== null && ['active', 'soon'].includes(status.key) ? `<progress class="subscription-renewal-progress" max="100" value="${progress}" aria-label="Time elapsed since this subscription was added"></progress>` : ''}
+      </article>`;
     }).join('') : `<div class="subscriptions-empty"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><h2>${records.length ? 'No subscriptions found' : 'No subscriptions yet'}</h2><button class="button button-secondary" type="button" data-subscription-empty-action>${records.length ? 'Clear filters' : 'Add subscription'}</button></div>`;
   }
 

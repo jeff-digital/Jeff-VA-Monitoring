@@ -500,29 +500,39 @@
     const favicon = $('#tabFavicon');
     if (!favicon) return;
     const baseTitle = 'Jeff VA';
-    document.title = unread ? `(${unread > 9 ? '9+' : unread}) ${baseTitle}` : baseTitle;
+    const count = unread > 9 ? '9+' : String(unread);
+    document.title = unread ? `(${count}) ${baseTitle}` : baseTitle;
+    if (favicon.dataset.unreadCount === count) return;
+    favicon.dataset.unreadCount = count;
+    const logoPath = '/images/tab.png';
     if (!unread) {
-      favicon.href = 'images/tab.png';
+      favicon.href = logoPath;
       return;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#20374c';
-    context.beginPath();
-    context.arc(32, 32, 30, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = '#c34f57';
-    context.beginPath();
-    context.arc(47, 17, 15, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = '#fff';
-    context.font = '700 14px Arial';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(unread > 9 ? '9+' : String(unread), 47, 17);
-    favicon.href = canvas.toDataURL('image/png');
+    const logo = new Image();
+    logo.addEventListener('load', () => {
+      if (favicon.dataset.unreadCount !== count) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      const scale = 52 / Math.max(logo.naturalWidth, logo.naturalHeight);
+      const width = logo.naturalWidth * scale;
+      const height = logo.naturalHeight * scale;
+      context.drawImage(logo, (52 - width) / 2, 12 + (52 - height) / 2, width, height);
+      context.fillStyle = '#a82939';
+      context.beginPath();
+      context.arc(50, 14, 14, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fff';
+      context.font = '700 16px Arial';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(count, 50, 14);
+      favicon.href = canvas.toDataURL('image/png');
+    });
+    logo.src = logoPath;
   }
 
   function contractDuration(item) {

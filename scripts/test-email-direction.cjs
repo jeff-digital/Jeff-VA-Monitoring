@@ -69,10 +69,17 @@ assert.equal(context.activeClientsForTaskEmail(undefined).length, 0);
 // has no matching badges, including previously linked and unlinked messages.
 const nodes = new Map();
 const node = key => {
-  if (!nodes.has(key)) nodes.set(key, { value: '', textContent: '', innerHTML: '', dataset: {}, showModal() {} });
+  if (!nodes.has(key)) nodes.set(key, {
+    value: '', textContent: '', innerHTML: '', dataset: {}, children: [],
+    classList: { remove() {} }, showModal() {}, dispatchEvent() {}, setAttribute() {},
+    getAttribute: () => '', querySelector: () => ({ textContent: '' }), querySelectorAll: () => [], contains: () => false
+  });
   return nodes.get(key);
 };
-Object.assign(context, { $: node, $$: () => [], renderGmailSyncStatus() {}, renderEmailTaskAiStatus() {},
+Object.assign(context, { $: node, $$: () => [], Event, document: { activeElement: null },
+  inboxPage: 0, inboxPageFilter: '', inboxPageSize: 10,
+  renderGmailSyncStatus() {}, renderEmailTaskAiStatus() {}, updateEmailSelectionControls() {}, markInboxEmailOpened() {},
+  openedInboxEmails: () => new Set(), clientInitials: name => name[0], clientAvatarHue: () => 0,
   emailDateSort: 'all', emailDateFilter: '', emailViewFilter: 'sent', emailSelectionMode: false,
   emailWeekOptions: () => '', sortByDate: items => items, escapeHtml: value => String(value || ''),
   emailContentText: value => String(value || ''), emailDate: value => value || '', emailTime: () => '',

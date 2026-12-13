@@ -48,7 +48,12 @@ const routes = {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       if (url.pathname === '/api/workspace') return route.fulfill({ json: { backend: 'd1', data: records, revision: 'qa' } });
-      if (url.pathname === '/api/news') return route.fulfill({ json: { articles: [] } });
+      if (url.pathname === '/api/news') {
+        const articles = url.searchParams.get('category') === 'remote-work'
+          ? Array.from({ length: 10 }, (_, index) => ({ title: `Sample news ${index + 1}`, url: `https://example.test/news-${index + 1}`, description: 'A sample article.' }))
+          : [];
+        return route.fulfill({ json: { articles } });
+      }
       if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { configured: false } });
       const isPage = Object.values(routes).includes(url.pathname) || url.pathname.startsWith('/reports/weekly/');
       const asset = isPage ? path.join(root, 'index.html') : path.resolve(root, '.' + url.pathname);
@@ -68,17 +73,97 @@ const routes = {
       for (const view of Object.keys(routes)) await check(`${view} (${width}px)`, async () => {
         await go(view);
         assert.ok(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth), 'Page overflows horizontally');
+        if (view === 'news') {
+          await page.locator('#newsLiveGrid[aria-busy="false"] .news-empty').waitFor();
+          const centered = await page.locator('.news-empty').evaluate(card => {
+            const feed = card.closest('.news-feed-scroll').getBoundingClientRect();
+            const box = card.getBoundingClientRect();
+            return Math.abs(box.left + box.width / 2 - feed.left - feed.width / 2) < 2
+              && Math.abs(box.top + box.height / 2 - feed.top - feed.height / 2) < 2;
+          });
+          assert.ok(centered, 'Empty news card is centered within the feed');
+        }
+        if (view === 'daily-task') {
+          const history = page.locator('.daily-task-history-panel');
+          if (await history.getAttribute('open') === null) await history.locator('summary').click();
+          const cardsFillWidth = await history.evaluate(panel => {
+            const header = document.querySelector('.topbar').getBoundingClientRect();
+            return [panel, document.querySelector('.daily-task-list-panel')].every(card => {
+              const bounds = card.getBoundingClientRect();
+              return Math.abs(bounds.left - header.left) < 2 && Math.abs(bounds.right - header.right) < 2;
+            });
+          });
+          assert.ok(cardsFillWidth, 'Both Daily Tasks cards match the header width');
+          for (const name of ['.daily-task-empty', '.daily-task-history-empty']) {
+            const empty = page.locator(name);
+            await empty.waitFor();
+            assert.ok((await empty.boundingBox()).height < 90, `${name} remains compact`);
+            const offset = await empty.evaluate(message => {
+              const bounds = message.getBoundingClientRect();
+              const list = message.parentElement;
+              const card = list.closest('.panel').getBoundingClientRect();
+              const controls = list.previousElementSibling.getBoundingClientRect();
+              return {
+                x: (bounds.left + bounds.right - card.left - card.right) / 2,
+                y: (bounds.top + bounds.bottom - controls.bottom - card.bottom) / 2
+              };
+            });
+            assert.ok(Math.abs(offset.x) < 2 && Math.abs(offset.y) < 12,
+              `${name} centered below controls: ${JSON.stringify(offset)}`);
+          }
+          if (width >= 1001) {
+            const historyEnd = await history.evaluate(panel => innerHeight - panel.getBoundingClientRect().bottom);
+            assert.ok(historyEnd >= 0 && historyEnd < 40, 'Daily Tasks fills the desktop workspace');
+            const tasks = page.locator('.daily-task-list-panel');
+            const openHeight = (await tasks.boundingBox()).height;
+            await history.locator('summary').click();
+            assert.ok((await tasks.boundingBox()).height > openHeight, 'Tasks fills the space when History is collapsed');
+          }
+        }
       });
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await check('Dashboard, report preview, global search and notifications', async () => {
       await go('dashboard');
+      for (const [width, height] of [[1440, 739], [1366, 650], [1100, 720], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        const fits = await page.locator('#clientDashboardContent').evaluate(content => {
+          const bounds = selector => content.querySelector(selector).getBoundingClientRect();
+          const tasks = bounds('.client-dashboard-tasks');
+          const attention = bounds('.client-dashboard-attention');
+          return document.documentElement.scrollHeight <= innerHeight
+            && content.scrollHeight <= content.clientHeight + 1
+            && Math.abs(tasks.bottom - attention.bottom) < 2
+            && attention.top >= bounds('[aria-labelledby="clientDashboardHoursTitle"]').bottom
+            && [...content.querySelectorAll('.client-dashboard-panel')].every(panel => {
+              const box = panel.getBoundingClientRect();
+              return box.height >= 80 && box.bottom <= innerHeight && box.right <= innerWidth;
+            });
+        });
+        assert.ok(fits, 'Client dashboard fits ' + width + 'x' + height);
+      }
       await page.locator('#applicationDashboardTab').click();
       assert.equal(await page.locator('#applicationDashboardTab').getAttribute('aria-selected'), 'true');
+      for (const [width, height] of [[1440, 739], [1366, 650], [1100, 720], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        for (const section of [1, 0]) {
+          await page.locator('[data-overview-section="' + section + '"]').click();
+          const fits = await page.locator('#applicationDashboardPanel').evaluate(panel => {
+            const cards = panel.querySelectorAll('.weekly-report-banner, .stat-grid, .recent-panel, .interview-calendar-panel, .application-progress-ai, #applicationOverviewCarousel');
+            return document.documentElement.scrollHeight <= innerHeight && panel.scrollWidth <= panel.clientWidth
+              && [...cards].every(card => card.getBoundingClientRect().bottom <= innerHeight && card.getBoundingClientRect().top >= 0);
+          });
+          assert.ok(fits, 'Application dashboard fits ' + width + 'x' + height + ' section ' + section);
+        }
+      }
       await page.locator('#openWeeklyReport').click();
       assert.equal(await page.locator('#weeklyReportPreviewStatus').textContent(), 'In progress');
       await page.keyboard.press('Escape');
       await page.locator('#openQuickSearch').click();
+      for (const [view, icon] of Object.entries({ applications: 'file-lines', 'to-apply': 'clipboard-list', hired: 'user-check', subscriptions: 'arrows-rotate' })) {
+        assert.equal(await page.locator(`#mainSidebar [data-view="${view}"] .fa-${icon}`).count(), 1);
+        assert.equal(await page.locator(`[data-quick-page="${view}"] .fa-${icon}[aria-hidden="true"]`).count(), 1);
+      }
       await page.locator('#quickSearchInput').fill('QA Studio');
       await page.keyboard.press('Escape');
       await page.locator('#notificationButton').click();
@@ -121,6 +206,12 @@ const routes = {
         await select.selectOption(option);
       }
       assert.equal(await page.locator(selector).inputValue(), option);
+      if (view === 'news') {
+        await page.getByText('Sample news 1', { exact: true }).waitFor();
+        const startsAtTop = await page.locator('.news-lead-layout').evaluate(lead =>
+          lead.getBoundingClientRect().top - lead.closest('.news-feed-scroll').getBoundingClientRect().top < 30);
+        assert.ok(startsAtTop, 'Populated news begins at the top of the feed');
+      }
     });
     await check('Active client details', async () => {
       await go('hired');
@@ -139,11 +230,27 @@ const routes = {
     await check('Subscriptions search', async () => {
       await go('subscriptions');
       assert.match(await page.locator('#subscriptionList').textContent(), /QA subscription/);
+      const active = page.locator('[data-subscription-status="active"]');
+      const background = () => active.evaluate(card => getComputedStyle(card).backgroundImage);
+      const navy = await background();
+      assert.match(navy, /linear-gradient/);
+      for (const filter of ['active', 'all']) {
+        await active.click();
+        assert.equal(await page.locator('#subscriptionFilter').inputValue(), filter);
+        assert.equal(await background(), navy, 'Active card keeps its navy background');
+        assert.equal(await active.locator('strong').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+      }
+      await page.locator('.subscription-card-menu summary').click();
+      await page.locator('.subscription-card-menu [data-subscription-edit]').click();
+      await page.locator('#subscriptionEditor').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('#subscriptionEditor').waitFor({ state: 'hidden' });
       await page.locator('#subscriptionSearch').fill('something absent');
       assert.doesNotMatch(await page.locator('#subscriptionList').textContent(), /QA subscription/);
     });
     await check('Career Tools switching', async () => {
       await go('documents');
+      assert.equal(await page.locator('[data-documents-tab="invoices"] .fa-file-invoice[aria-hidden="true"]').count(), 1);
       for (const tab of await page.locator('[data-documents-tab]').all()) {
         const key = await tab.getAttribute('data-documents-tab');
         await tab.click();

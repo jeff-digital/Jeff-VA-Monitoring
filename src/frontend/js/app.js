@@ -2559,7 +2559,7 @@
       const addedAt = item.createdAt || item.activeAt;
       if (addedAt) activity.push({ date: addedAt, title: 'Client added', detail: item.clientName || 'Client', icon: 'fa-user-plus', tone: 'blue' });
       if (item.contractStatus === 'Contract Ended' || (item.contractEndDate && dateKey(item.contractEndDate) < today())) {
-        activity.push({ date: item.contractEndDate || item.updatedAt || item.activeAt, title: 'Contract ended', detail: item.clientName || 'Client', icon: 'fa-circle-check', tone: 'gray' });
+        activity.push({ date: item.contractEndDate || item.updatedAt || item.activeAt, title: 'Contract ended', detail: item.clientName || 'Client', icon: 'fa-calendar-xmark', tone: 'gray' });
       }
       (item.dashboardActivity || []).forEach(entry => activity.push(entry));
     });
@@ -7302,29 +7302,39 @@
     const favicon = $('#tabFavicon');
     if (!favicon) return;
     const baseTitle = 'Jeff VA';
-    document.title = unread ? `(${unread > 9 ? '9+' : unread}) ${baseTitle}` : baseTitle;
+    const count = unread > 9 ? '9+' : String(unread);
+    document.title = unread ? `(${count}) ${baseTitle}` : baseTitle;
+    if (favicon.dataset.unreadCount === count) return;
+    favicon.dataset.unreadCount = count;
+    const logoPath = '/images/tab.png';
     if (!unread) {
-      favicon.href = 'images/tab.png';
+      favicon.href = logoPath;
       return;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#20374c';
-    context.beginPath();
-    context.arc(32, 32, 30, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = '#c34f57';
-    context.beginPath();
-    context.arc(47, 17, 15, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = '#fff';
-    context.font = '700 14px Arial';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(unread > 9 ? '9+' : String(unread), 47, 17);
-    favicon.href = canvas.toDataURL('image/png');
+    const logo = new Image();
+    logo.addEventListener('load', () => {
+      if (favicon.dataset.unreadCount !== count) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      const scale = 52 / Math.max(logo.naturalWidth, logo.naturalHeight);
+      const width = logo.naturalWidth * scale;
+      const height = logo.naturalHeight * scale;
+      context.drawImage(logo, (52 - width) / 2, 12 + (52 - height) / 2, width, height);
+      context.fillStyle = '#a82939';
+      context.beginPath();
+      context.arc(50, 14, 14, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fff';
+      context.font = '700 16px Arial';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(count, 50, 14);
+      favicon.href = canvas.toDataURL('image/png');
+    });
+    logo.src = logoPath;
   }
 
   function contractDuration(item) {
@@ -8994,15 +9004,17 @@
     if ($('#applicationEmailsModal').open) $('#applicationEmailsModal').close();
     if ($('#clientModal').open) $('#clientModal').close();
     const isSent = isSentEmail(emailItem);
-    const recipient = isSent ? emailItem.to : extractEmailAddress(emailItem.from);
-    $('#emailDetailEyebrow').textContent = isSent ? 'SENT EMAIL' : 'EMAIL DETAILS';
+    const replyAddress = extractEmailAddress(emailItem.from);
+    const canReply = !isSent && isEmailAddress(replyAddress) && !/^no[._-]?reply@/i.test(replyAddress);
     $('#emailDetailTitle').textContent = emailItem.subject || '(No subject)';
     $('#emailDetailFrom').textContent = isSent ? 'You' : (emailItem.from || 'Unknown sender');
-    $('#emailDetailTo').textContent = recipient || 'Not available';
+    $('#emailDetailTo').textContent = emailItem.to || 'Not available';
     $('#emailDetailDateLabel').textContent = isSent ? 'Sent' : 'Received';
-    $('#emailDetailDate').textContent = emailDate(emailItem.date);
-    $('#emailDetailBody').textContent = `${emailContentText(emailItem.body) || 'This inbox sync stores message headers only. Open the message in Gmail to read its full content.'}${emailItem.attachmentName ? `\n\nAttachment: ${emailItem.attachmentName}` : ''}`;
-    $('#emailDetailStatus').textContent = isSent ? 'This message was sent from Jeff VA.' : 'Reply from this client directly through Gmail.';
+    $('#emailDetailDate').textContent = [emailDate(emailItem.date), emailTime(emailItem.date)].filter(Boolean).join(' · ');
+    const body = $('#emailDetailBody');
+    const message = emailContentText(emailItem.body).replace(/\r\n?/g, '\n').replace(/\n(?:[\t ]*\n){2,}/g, '\n\n').trim();
+    body.textContent = `${message || 'No message text is saved.'}${emailItem.attachmentName ? `\n\nAttachment: ${emailItem.attachmentName}` : ''}`;
+    body.scrollTop = 0;
     const applicationAnalysis = isSent ? null : emailItem.applicationAiAnalysis;
     const analysis = isSent ? null : applicationAnalysis || emailItem.taskAiAnalysis;
     const assessmentMatches = !isSent && !analysis && typeof applicationAiSkipReason === 'function'
@@ -9027,7 +9039,7 @@
         : 'No rejection confirmed'} — ${applicationAnalysis.reason}${applicationAnalysis.evidence ? ` · From the email: “${applicationAnalysis.evidence}”` : ''}`
       : analysis ? `AI: ${analysis.purpose === 'work_task' && analysis.createTask ? 'Job-related work request' : analysis.purpose === 'uncertain' ? 'Needs your review' : analysis.purpose} — ${analysis.reason}` : pendingAssessment;
     const composeButton = $('#emailDetailComposeButton');
-    composeButton.hidden = isSent || !isEmailAddress(recipient);
+    composeButton.hidden = !canReply;
     composeButton.dataset.composeEmail = emailItem.id;
     $('#emailDetailModal').showModal();
     markInboxEmailOpened(emailItem);
@@ -10744,15 +10756,15 @@
   const quickSearchPages = [
     { id: 'dashboard', label: 'Dashboard', detail: 'Your overview', icon: 'fa-house' },
     { id: 'salary-calculator', label: 'Salary calculator', detail: 'Convert pay and money between currencies, including Philippine pesos', icon: 'fa-calculator' },
-    { id: 'applications', label: 'Applications', detail: 'Search and manage your pipeline', icon: 'fa-layer-group' },
+    { id: 'applications', label: 'Applications', detail: 'Search and manage your pipeline', icon: 'fa-file-lines' },
     { id: 'inbox', label: 'Email', detail: 'Open your email workspace', icon: 'fa-envelope' },
     { id: 'daily-task', label: 'Daily Tasks', detail: 'Review today’s tasks', icon: 'fa-list-check' },
-    { id: 'to-apply', label: 'To Apply', detail: 'Review application reminders', icon: 'fa-calendar-check' },
-    { id: 'hired', label: 'Active clients', detail: 'View your active client list', icon: 'fa-user-tie' },
+    { id: 'to-apply', label: 'To Apply', detail: 'Review application reminders', icon: 'fa-clipboard-list' },
+    { id: 'hired', label: 'Active clients', detail: 'View your active client list', icon: 'fa-user-check' },
     { id: 'documents', label: 'Tools', detail: 'Open your tools library', icon: 'fa-toolbox' },
-    { id: 'subscriptions', label: 'Account subscriptions', detail: 'Paid accounts, expiry dates and renewal decisions', icon: 'fa-credit-card' },
+    { id: 'subscriptions', label: 'Account subscriptions', detail: 'Paid accounts, expiry dates and renewal decisions', icon: 'fa-arrows-rotate' },
     { id: 'wallet', label: 'Wallet', detail: 'Income, expenses, salary and account balances', icon: 'fa-wallet' },
-    { id: 'weekly-report', label: 'Weekly report', detail: 'Review or export this week’s report', icon: 'fa-chart-column' },
+    { id: 'weekly-report', label: 'Weekly report', detail: 'Review or export this week’s report', icon: 'fa-calendar-week' },
     { id: 'settings', label: 'Settings', detail: 'Manage your workspace preferences', icon: 'fa-gear' }
   ];
 
@@ -15515,6 +15527,10 @@
   function renderContractMaker() {
     const preview = $('#contractMakerPreview');
     const values = contractMakerFields();
+    for (const { fields, progress, terms } of contractSections) {
+      const count = fields.filter(([key]) => values[key]).length;
+      progress.textContent = (terms && !count ? 'Using default terms · ' : '') + count + '/' + fields.length + ' filled';
+    }
     const header = document.createElement('header');
     header.className = 'contract-maker-letterhead';
     const heading = document.createElement('div');
@@ -15566,6 +15582,8 @@
 
   function loadContractMakerDraft(id = '') {
     const draft = readContractMakerDrafts().find(item => item.id === id);
+    showContractPane(false);
+    openContractSection(contractSections[0].inputs);
     activeContractDraft = draft?.id || '';
     contractMakerDraft.value = activeContractDraft;
     const mode = draft?.branding?.mode;
@@ -15573,8 +15591,12 @@
     contractMakerLogoMode.value = contractMakerBranding.mode;
     contractMakerLogoFile.value = '';
     $('#contractMakerLogoField').hidden = contractMakerBranding.mode !== 'custom';
-    for (const field of contractMakerForm.elements) {
-      field.value = draft?.fields[field.name] || '';
+    let saved = {};
+    if (!draft && contractMakerOwner) {
+      try { saved = JSON.parse(localStorage.getItem(contractDetailsKey()) || '{}') || {}; } catch { /* Keep the template usable without storage. */ }
+    }
+    for (const field of contractMakerForm.querySelectorAll('[name]')) {
+      field.value = draft ? draft.fields[field.name] || '' : (field.name.startsWith('contractor') && typeof saved[field.name] === 'string' ? saved[field.name] : '');
       field.setCustomValidity('');
     }
     contractMakerDirty = false;
@@ -15591,18 +15613,69 @@
     loadContractMakerDraft();
   }
 
-  for (const [index, [section, fields]] of CONTRACT_FIELDS.entries()) {
-    const group = document.createElement('details');
-    group.open = index === 0;
-    const heading = document.createElement('summary');
-    heading.textContent = section;
+  const contractSections = [];
+  const contractDetailsKey = () => 'jeff-va-contract-details-v1:' + contractMakerOwner;
+  const contractSwitch = $('#contractMakerPanel .contract-switch');
+  const contractBranding = $('#contractMakerPanel .contract-maker-branding');
+  function showContractPane(preview) {
+    $('#contractMakerPanel').classList.toggle('show-preview', preview);
+    for (const button of contractSwitch.children) {
+      button.setAttribute('aria-pressed', String(preview === (button.getAttribute('aria-controls') === 'contractPreviewPane')));
+    }
+  }
+  for (const [i, button] of [...contractSwitch.children].entries()) {
+    button.addEventListener('click', () => showContractPane(i === 1));
+  }
+
+  function openContractSection(target) {
+    for (const { inputs, heading } of contractSections) {
+      inputs.hidden = inputs !== target;
+      heading.setAttribute('aria-expanded', String(!inputs.hidden));
+    }
+  }
+  function revealContractField(field) {
+    showContractPane(false);
+    openContractSection(field.closest('.contract-maker-fields'));
+    field.focus();
+  }
+
+  // Keep the original field labels for the PDF and old draft keys.
+  const partyFields = CONTRACT_FIELDS[0][1];
+  const contractorFields = partyFields.filter(([key]) => key.startsWith('contractor'));
+  const contractGroups = [
+    ['Parties and dates', partyFields.filter(field => !contractorFields.includes(field))],
+    ['Your details (saved)', contractorFields],
+    ...CONTRACT_FIELDS.slice(1)
+  ];
+  for (const [index, [section, fields]] of contractGroups.entries()) {
+    const group = document.createElement('section');
+    const heading = document.createElement('button');
+    heading.type = 'button';
+    heading.className = 'contract-section-toggle';
+    const progress = document.createElement('small');
+    const action = document.createElement('span');
+    action.className = 'contract-action';
+    action.textContent = 'Edit';
+    heading.append(section, progress, action);
     const inputs = document.createElement('div');
     inputs.className = 'contract-maker-fields';
+    inputs.id = 'contractSection' + index;
+    heading.setAttribute('aria-controls', inputs.id);
+    heading.addEventListener('click', () => openContractSection(inputs.hidden ? inputs : null));
+    contractSections.push({ fields, inputs, heading, progress, terms: index > 1 });
     for (const [key, label, type = 'text', optional] of fields) {
       const wrapper = document.createElement('label');
       wrapper.className = 'form-field';
       const title = document.createElement('span');
-      title.textContent = label;
+      const shortLabel = {
+        clientName: 'Client name or company',
+        clientLocation: 'City, region, postal code, country', contractorLocation: 'City, region, postal code, country',
+        expenses: 'Equipment and expenses', deliverables: 'Deliverables and reporting',
+        communication: 'Communication and check-ins', additional: 'Other client details',
+        suspension: 'Overdue period before suspension', disputeVenue: 'Dispute venue or process'
+      }[key] || label;
+      title.textContent = shortLabel + (optional ? ' (optional)' : '');
+      if (shortLabel.length > 26 || optional) wrapper.classList.add('contract-maker-wide');
       const input = document.createElement(type === 'area' ? 'textarea' : 'input');
       input.name = key;
       if (type === 'area') {
@@ -15614,16 +15687,39 @@
         input.maxLength = 300;
       }
       wrapper.append(title, input);
-      if (optional) {
+      if (optional && optional !== 'Optional.') {
         const help = document.createElement('small');
-        help.textContent = optional;
+        help.id = 'contractHelp-' + key;
+        input.setAttribute('aria-describedby', help.id);
+        help.textContent = key === 'signatureDate' ? 'Leave blank for signing' : optional;
         wrapper.append(help);
       }
       inputs.append(wrapper);
     }
+    if (index === 0) inputs.append(contractBranding);
+    if (fields === contractorFields) {
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'button button-secondary contract-maker-wide';
+      save.textContent = 'Save details for new contracts';
+      save.addEventListener('click', () => {
+        if (!contractMakerOwner || currentUser?.id !== contractMakerOwner) return;
+        const values = contractMakerFields();
+        const details = Object.fromEntries(fields.map(([key]) => [key, values[key]]));
+        const email = contractMakerForm.elements.namedItem('contractorEmail');
+        if (!email.reportValidity()) return;
+        try {
+          localStorage.setItem(contractDetailsKey(), JSON.stringify(details));
+          contractMakerStatus.textContent = 'Details saved for new contracts on this device.';
+        } catch { contractMakerStatus.textContent = 'Could not save details on this device.'; }
+      });
+      inputs.append(save);
+    }
     group.append(heading, inputs);
     contractMakerForm.append(group);
   }
+
+  openContractSection(contractSections[0].inputs);
 
   function markContractMakerDirty() {
     contractMakerDirty = true;
@@ -15677,9 +15773,8 @@
     const fields = contractMakerFields();
     if (!fields.clientName) {
       const clientName = contractMakerForm.elements.namedItem('clientName');
-      clientName.closest('details').open = true;
+      revealContractField(clientName);
       contractMakerStatus.textContent = 'Enter a client name to save this draft. You can still download a blank template.';
-      clientName.focus();
       return;
     }
     const id = activeContractDraft || uid();
@@ -15793,20 +15888,25 @@
     event.preventDefault();
     for (const field of contractMakerForm.elements) {
       if (field.validity.valid) continue;
-      field.closest('details').open = true;
+      revealContractField(field);
       field.reportValidity();
       return;
     }
-    const button = $('#contractMakerDownload');
+    await exportContract($('#contractMakerDownload'), contractMakerFields(), { ...contractMakerBranding });
+  });
+  $('#contractBlank').addEventListener('click', event => {
+    void exportContract(event.currentTarget, { clientName: '' }, { mode: 'default', image: '' });
+  });
+  async function exportContract(button, values, branding) {
     if (button.disabled) return;
     button.disabled = true;
     try {
-      await downloadContractMakerPdf(contractMakerFields(), { ...contractMakerBranding });
+      await downloadContractMakerPdf(values, branding);
       contractMakerStatus.textContent = 'Contract PDF downloaded.';
     } catch (error) {
       contractMakerStatus.textContent = error.message || 'Could not create the PDF.';
     } finally { button.disabled = false; }
-  });
+  }
 
   // Weekly reporting is isolated from the dashboard so reporting changes cannot affect client, email, or billing flows.
   const WEEKLY_REPORT_SEEN_KEY = 'jeff-va-weekly-report-seen-v1';
@@ -17560,11 +17660,17 @@
     const query = $('#subscriptionSearch').value.trim().toLowerCase(), filter = $('#subscriptionFilter').value;
     const summary = $('#subscriptionSummary');
     const focusedStatus = summary.contains(document.activeElement) ? document.activeElement.dataset.subscriptionStatus : '';
+    const icons = {
+      active: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6',
+      soon: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+      expired: 'M12 3 2 21h20L12 3z M12 9v5 M12 17v.1',
+      completed: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4'
+    };
     summary.innerHTML = [['active', 'Active', states.filter(state => ['active', 'soon'].includes(state.key)).length],
       ['soon', 'Expiring soon', states.filter(state => state.key === 'soon').length],
       ['expired', 'Expired', states.filter(state => state.key === 'expired').length],
       ['completed', 'Completed', states.filter(state => state.key === 'completed').length]]
-      .map(([key, label, count]) => `<button type="button" data-subscription-status="${key}" aria-pressed="${filter === key}"><span>${label}</span><strong>${count}</strong></button>`).join('');
+      .map(([key, label, count]) => `<button type="button" data-subscription-status="${key}" aria-pressed="${filter === key}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg><span>${label}</span><strong>${count}</strong></button>`).join('');
     if (focusedStatus) summary.querySelector(`[data-subscription-status="${focusedStatus}"]`)?.focus();
     $('#subscriptionsView').dispatchEvent(new Event('application-controls-refresh'));
     const visible = records.filter(item => [item.name, item.account].join(' ').toLowerCase().includes(query))
@@ -17576,10 +17682,10 @@
       const name = item.name || 'Untitled account', id = escapeHtml(item.id);
       const end = subscriptionDateValue(item.expiryDate), start = Date.parse(item.createdAt), now = subscriptionDateValue(subscriptionToday());
       const progress = Number.isFinite(start) && end > start ? Math.round(Math.max(0, Math.min(1, (now - start) / (end - start))) * 100) : null;
-      return `<article class="subscription-card" data-state="${status.key}"><button class="subscription-card-open" type="button" data-subscription-edit="${id}" aria-label="Edit ${escapeHtml(name)}" aria-haspopup="dialog"></button><div class="subscription-card-heading"><span class="subscription-avatar" aria-hidden="true" style="--subscription-hue:${clientAvatarHue(name) * 24}">${escapeHtml(clientInitials(name))}</span><div><h2>${escapeHtml(name)}</h2><p>${escapeHtml(item.account || '')}</p></div><span class="subscription-status">${status.label}</span></div>
-        <div class="subscription-expiry"><span>End of subscription</span><strong>${Number.isFinite(end) ? escapeHtml(formatDate(item.expiryDate)) : 'Not set'}</strong><small>${escapeHtml(status.detail)}</small></div>
-        ${progress !== null && status.key !== 'cancelled' ? `<progress class="subscription-renewal-progress" max="100" value="${progress}" aria-label="Time elapsed since this subscription was added"></progress>` : ''}
-        <footer><details class="subscription-card-menu"><summary aria-label="Actions for ${escapeHtml(name)}">⋯</summary><div><button type="button" data-subscription-edit="${id}">Edit</button><button type="button" data-subscription-renew="${id}">Renew</button><button type="button" data-subscription-complete="${id}">${item.completed ? 'Reopen' : 'Mark complete'}</button><button type="button" data-subscription-delete="${id}">Delete</button></div></details></footer></article>`;
+      return `<article class="subscription-card" data-state="${status.key}"><button class="subscription-card-open" type="button" data-subscription-edit="${id}" aria-label="Edit ${escapeHtml(name)}" aria-haspopup="dialog"></button><div class="subscription-card-heading"><span class="subscription-avatar" aria-hidden="true" style="--subscription-hue:${clientAvatarHue(name) * 24}">${escapeHtml(clientInitials(name.replace(/[()]/g, '')))}</span><div><h2>${escapeHtml(name)}</h2><p>${escapeHtml(item.account || '')}</p></div><details class="subscription-card-menu"><summary aria-label="Actions for ${escapeHtml(name)}">⋯</summary><div><button type="button" data-subscription-edit="${id}">Edit</button><button type="button" data-subscription-renew="${id}">Renew</button><button type="button" data-subscription-complete="${id}">${item.completed ? 'Reopen' : 'Mark complete'}</button><button type="button" data-subscription-delete="${id}">Delete</button></div></details></div>
+        <div class="subscription-expiry"><span class="subscription-status">${status.label}</span><strong><span>End date · </span>${Number.isFinite(end) ? escapeHtml(formatDate(item.expiryDate)) : 'Not set'}</strong><small>${escapeHtml(status.detail)}</small></div>
+        ${progress !== null && ['active', 'soon'].includes(status.key) ? `<progress class="subscription-renewal-progress" max="100" value="${progress}" aria-label="Time elapsed since this subscription was added"></progress>` : ''}
+      </article>`;
     }).join('') : `<div class="subscriptions-empty"><i class="fa-regular fa-credit-card" aria-hidden="true"></i><h2>${records.length ? 'No subscriptions found' : 'No subscriptions yet'}</h2><button class="button button-secondary" type="button" data-subscription-empty-action>${records.length ? 'Clear filters' : 'Add subscription'}</button></div>`;
   }
 

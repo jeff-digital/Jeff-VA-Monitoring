@@ -101,6 +101,10 @@
   function renderContractMaker() {
     const preview = $('#contractMakerPreview');
     const values = contractMakerFields();
+    for (const { fields, progress, terms } of contractSections) {
+      const count = fields.filter(([key]) => values[key]).length;
+      progress.textContent = (terms && !count ? 'Using default terms · ' : '') + count + '/' + fields.length + ' filled';
+    }
     const header = document.createElement('header');
     header.className = 'contract-maker-letterhead';
     const heading = document.createElement('div');
@@ -152,6 +156,8 @@
 
   function loadContractMakerDraft(id = '') {
     const draft = readContractMakerDrafts().find(item => item.id === id);
+    showContractPane(false);
+    openContractSection(contractSections[0].inputs);
     activeContractDraft = draft?.id || '';
     contractMakerDraft.value = activeContractDraft;
     const mode = draft?.branding?.mode;
@@ -159,8 +165,12 @@
     contractMakerLogoMode.value = contractMakerBranding.mode;
     contractMakerLogoFile.value = '';
     $('#contractMakerLogoField').hidden = contractMakerBranding.mode !== 'custom';
-    for (const field of contractMakerForm.elements) {
-      field.value = draft?.fields[field.name] || '';
+    let saved = {};
+    if (!draft && contractMakerOwner) {
+      try { saved = JSON.parse(localStorage.getItem(contractDetailsKey()) || '{}') || {}; } catch { /* Keep the template usable without storage. */ }
+    }
+    for (const field of contractMakerForm.querySelectorAll('[name]')) {
+      field.value = draft ? draft.fields[field.name] || '' : (field.name.startsWith('contractor') && typeof saved[field.name] === 'string' ? saved[field.name] : '');
       field.setCustomValidity('');
     }
     contractMakerDirty = false;
@@ -177,18 +187,69 @@
     loadContractMakerDraft();
   }
 
-  for (const [index, [section, fields]] of CONTRACT_FIELDS.entries()) {
-    const group = document.createElement('details');
-    group.open = index === 0;
-    const heading = document.createElement('summary');
-    heading.textContent = section;
+  const contractSections = [];
+  const contractDetailsKey = () => 'jeff-va-contract-details-v1:' + contractMakerOwner;
+  const contractSwitch = $('#contractMakerPanel .contract-switch');
+  const contractBranding = $('#contractMakerPanel .contract-maker-branding');
+  function showContractPane(preview) {
+    $('#contractMakerPanel').classList.toggle('show-preview', preview);
+    for (const button of contractSwitch.children) {
+      button.setAttribute('aria-pressed', String(preview === (button.getAttribute('aria-controls') === 'contractPreviewPane')));
+    }
+  }
+  for (const [i, button] of [...contractSwitch.children].entries()) {
+    button.addEventListener('click', () => showContractPane(i === 1));
+  }
+
+  function openContractSection(target) {
+    for (const { inputs, heading } of contractSections) {
+      inputs.hidden = inputs !== target;
+      heading.setAttribute('aria-expanded', String(!inputs.hidden));
+    }
+  }
+  function revealContractField(field) {
+    showContractPane(false);
+    openContractSection(field.closest('.contract-maker-fields'));
+    field.focus();
+  }
+
+  // Keep the original field labels for the PDF and old draft keys.
+  const partyFields = CONTRACT_FIELDS[0][1];
+  const contractorFields = partyFields.filter(([key]) => key.startsWith('contractor'));
+  const contractGroups = [
+    ['Parties and dates', partyFields.filter(field => !contractorFields.includes(field))],
+    ['Your details (saved)', contractorFields],
+    ...CONTRACT_FIELDS.slice(1)
+  ];
+  for (const [index, [section, fields]] of contractGroups.entries()) {
+    const group = document.createElement('section');
+    const heading = document.createElement('button');
+    heading.type = 'button';
+    heading.className = 'contract-section-toggle';
+    const progress = document.createElement('small');
+    const action = document.createElement('span');
+    action.className = 'contract-action';
+    action.textContent = 'Edit';
+    heading.append(section, progress, action);
     const inputs = document.createElement('div');
     inputs.className = 'contract-maker-fields';
+    inputs.id = 'contractSection' + index;
+    heading.setAttribute('aria-controls', inputs.id);
+    heading.addEventListener('click', () => openContractSection(inputs.hidden ? inputs : null));
+    contractSections.push({ fields, inputs, heading, progress, terms: index > 1 });
     for (const [key, label, type = 'text', optional] of fields) {
       const wrapper = document.createElement('label');
       wrapper.className = 'form-field';
       const title = document.createElement('span');
-      title.textContent = label;
+      const shortLabel = {
+        clientName: 'Client name or company',
+        clientLocation: 'City, region, postal code, country', contractorLocation: 'City, region, postal code, country',
+        expenses: 'Equipment and expenses', deliverables: 'Deliverables and reporting',
+        communication: 'Communication and check-ins', additional: 'Other client details',
+        suspension: 'Overdue period before suspension', disputeVenue: 'Dispute venue or process'
+      }[key] || label;
+      title.textContent = shortLabel + (optional ? ' (optional)' : '');
+      if (shortLabel.length > 26 || optional) wrapper.classList.add('contract-maker-wide');
       const input = document.createElement(type === 'area' ? 'textarea' : 'input');
       input.name = key;
       if (type === 'area') {
@@ -200,16 +261,39 @@
         input.maxLength = 300;
       }
       wrapper.append(title, input);
-      if (optional) {
+      if (optional && optional !== 'Optional.') {
         const help = document.createElement('small');
-        help.textContent = optional;
+        help.id = 'contractHelp-' + key;
+        input.setAttribute('aria-describedby', help.id);
+        help.textContent = key === 'signatureDate' ? 'Leave blank for signing' : optional;
         wrapper.append(help);
       }
       inputs.append(wrapper);
     }
+    if (index === 0) inputs.append(contractBranding);
+    if (fields === contractorFields) {
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'button button-secondary contract-maker-wide';
+      save.textContent = 'Save details for new contracts';
+      save.addEventListener('click', () => {
+        if (!contractMakerOwner || currentUser?.id !== contractMakerOwner) return;
+        const values = contractMakerFields();
+        const details = Object.fromEntries(fields.map(([key]) => [key, values[key]]));
+        const email = contractMakerForm.elements.namedItem('contractorEmail');
+        if (!email.reportValidity()) return;
+        try {
+          localStorage.setItem(contractDetailsKey(), JSON.stringify(details));
+          contractMakerStatus.textContent = 'Details saved for new contracts on this device.';
+        } catch { contractMakerStatus.textContent = 'Could not save details on this device.'; }
+      });
+      inputs.append(save);
+    }
     group.append(heading, inputs);
     contractMakerForm.append(group);
   }
+
+  openContractSection(contractSections[0].inputs);
 
   function markContractMakerDirty() {
     contractMakerDirty = true;
@@ -263,9 +347,8 @@
     const fields = contractMakerFields();
     if (!fields.clientName) {
       const clientName = contractMakerForm.elements.namedItem('clientName');
-      clientName.closest('details').open = true;
+      revealContractField(clientName);
       contractMakerStatus.textContent = 'Enter a client name to save this draft. You can still download a blank template.';
-      clientName.focus();
       return;
     }
     const id = activeContractDraft || uid();
@@ -379,17 +462,22 @@
     event.preventDefault();
     for (const field of contractMakerForm.elements) {
       if (field.validity.valid) continue;
-      field.closest('details').open = true;
+      revealContractField(field);
       field.reportValidity();
       return;
     }
-    const button = $('#contractMakerDownload');
+    await exportContract($('#contractMakerDownload'), contractMakerFields(), { ...contractMakerBranding });
+  });
+  $('#contractBlank').addEventListener('click', event => {
+    void exportContract(event.currentTarget, { clientName: '' }, { mode: 'default', image: '' });
+  });
+  async function exportContract(button, values, branding) {
     if (button.disabled) return;
     button.disabled = true;
     try {
-      await downloadContractMakerPdf(contractMakerFields(), { ...contractMakerBranding });
+      await downloadContractMakerPdf(values, branding);
       contractMakerStatus.textContent = 'Contract PDF downloaded.';
     } catch (error) {
       contractMakerStatus.textContent = error.message || 'Could not create the PDF.';
     } finally { button.disabled = false; }
-  });
+  }

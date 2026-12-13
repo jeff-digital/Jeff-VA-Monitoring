@@ -12,7 +12,7 @@ const $ = key => {
 };
 let saveResult = true, renderCount = 0;
 const context = vm.createContext({ $, Intl, Date, URL, console, Event, document: { activeElement: null },
-  enhanceWorkspaceSelect() {}, clientAvatarHue: () => 0, clientInitials: name => name[0],
+  async loadBackgroundFollowUpStatus() {}, enhanceWorkspaceSelect() {}, clientAvatarHue: () => 0, clientInitials: name => name[0],
   data: { subscriptions: [], alerts: [] }, currentUser: { id: 'owner' },
   uid: () => 'sub-1', persist: async () => saveResult, renderAll: () => renderCount++, toast() {},
   appConfirm: async () => true, formatDate: value => value,
@@ -51,7 +51,7 @@ async function submit() { await $('#subscriptionForm').submit({ preventDefault()
   $('#subscriptionFilter').value = 'all';
   run('renderSubscriptions()');
   assert.match($('#subscriptionList').innerHTML, /me@example.com/);
-  assert.match($('#subscriptionList').innerHTML, /End of subscription/);
+  assert.match($('#subscriptionList').innerHTML, /End date.*2026-11-22/);
   assert.ok(!/subscription-price|subscription-decision|Billing site/.test($('#subscriptionList').innerHTML));
   assert.ok(context.data.subscriptions[0].createdAt); assert.equal($('#subscriptionEditor').open, false);
   run("openSubscriptionEditor('sub-1')"); $('#subscriptionAccount').value = 'updated@example.com'; saveResult = false;

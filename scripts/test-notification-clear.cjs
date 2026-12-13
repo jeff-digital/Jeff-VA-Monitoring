@@ -8,6 +8,31 @@ const context=vm.createContext({currentUser:{id:'u1'},dataReady:true,supabaseDat
 vm.runInContext(source.slice(0,source.indexOf('  function notificationCategory(')),context);
 vm.runInContext(source.slice(source.indexOf('  async function clearAlerts(')),context);
 vm.runInContext(source.slice(source.indexOf('  function handleNotificationAction('),source.indexOf('  function handleNotificationKeydown(')),context);
+const favicon={href:'/images/tab.png',dataset:{}};
+const logos=[],badgeLabels=[];
+const faviconContext=vm.createContext({
+ $:()=>favicon,
+ document:{title:'',createElement:()=>({
+  getContext:()=>({drawImage:logo=>assert.equal(logo.src,'/images/tab.png'),beginPath(){},arc(){},fill(){},fillText:text=>badgeLabels.push(text)}),
+  toDataURL:()=> 'data:image/png;base64,fixture'
+ })},
+ Image:class {
+  constructor(){this.naturalWidth=64;this.naturalHeight=64;logos.push(this);}
+  addEventListener(event,handler){assert.equal(event,'load');this.load=handler;}
+ }
+});
+vm.runInContext(source.slice(source.indexOf('  function updateTabNotification('),source.indexOf('  function contractDuration(')),faviconContext);
+faviconContext.updateTabNotification(1);
+faviconContext.updateTabNotification(0);
+logos[0].load();
+assert.equal(favicon.href,'/images/tab.png','A stale logo load must not restore a cleared badge');
+faviconContext.updateTabNotification(10);
+logos[1].load();
+assert.equal(faviconContext.document.title,'(9+) Jeff VA');
+assert.equal(favicon.href,'data:image/png;base64,fixture');
+assert.deepEqual(badgeLabels,['9+']);
+faviconContext.updateTabNotification(0);
+assert.equal(favicon.href,'/images/tab.png');
 (async()=>{
  context.refreshGeneratedNotifications();assert.equal(context.data.alerts.length,3);
  await context.clearAlerts();assert.equal(context.data.alerts.length,0);assert.equal(context.data.clearedNotificationKeys.length,3);assert.equal(saved.alerts.length,0);
