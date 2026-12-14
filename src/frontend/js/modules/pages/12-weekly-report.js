@@ -171,7 +171,8 @@
     return status ? statusPill(status) : '<span class="weekly-report-muted">—</span>';
   }
 
-  function weeklyChange(current, previous) {
+  function weeklyChange(current, previous, compact = false) {
+    if (compact && (current == null || previous == null || current === previous)) return '';
     if (current == null || previous == null) return '<span class="weekly-report-change neutral">No baseline</span>';
     if (previous === 0) return current === 0
       ? '<span class="weekly-report-change neutral">No change</span>'
@@ -182,8 +183,18 @@
     return `<span class="weekly-report-change ${direction}">${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% vs last week</span>`;
   }
 
-  function weeklyStatCard(label, value, previous, title = '', trendValue = typeof value === 'number' ? value : null) {
-    return `<article class="weekly-report-stat-card"${title ? ` title="${escapeHtml(title)}"` : ''}><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong>${weeklyChange(trendValue, previous)}</article>`;
+  const weeklyPreviewIcons = {
+    Applications: 'M5 2h10l4 4v16H5ZM9 10h6m-6 4h6m-6 4h4',
+    'Application emails': 'M2 5h20v14H2ZM2 6l10 8L22 6',
+    Replies: 'M10 4 2 11l8 7v-4q8 0 12 6-1-12-12-12Z',
+    Interviews: 'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5',
+    Offers: 'M2 7h20v14H2ZM8 7V3h8v4M2 12q10 5 20 0m-10 1v4',
+    'Response rate': 'M5 19 19 5M9 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M20 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0'
+  };
+
+  function weeklyStatCard(compact, label, value, previous, title = '', trendValue = typeof value === 'number' ? value : null) {
+    const icon = compact ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${weeklyPreviewIcons[label]}"/></svg>` : '';
+    return `<article class="weekly-report-stat-card"${title ? ` title="${escapeHtml(title)}"` : ''}><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}${icon}</strong>${weeklyChange(trendValue, previous, compact)}</article>`;
   }
 
   function renderWeeklyReportActivities(report) {
@@ -227,14 +238,15 @@
       : weeklyEmptyRow('No applications this week yet.', 2);
   }
 
-  function weeklyReportMetricCards(report, previousReport) {
+  function weeklyReportMetricCards(report, previousReport, compact = false) {
+    const card = weeklyStatCard.bind(null, compact);
     return [
-      weeklyStatCard('Applications', report.applications.length, previousReport.applications.length),
-      weeklyStatCard('Application emails', report.applicationEmails.length, previousReport.applicationEmails.length),
-      weeklyStatCard('Replies', report.replies.length, previousReport.replies.length),
-      weeklyStatCard('Interviews', report.interviews.length, previousReport.interviews.length),
-      weeklyStatCard('Offers', report.offers.length, previousReport.offers.length, 'Applications submitted this week currently marked as Offer.'),
-      weeklyStatCard('Response rate', report.responseRate == null ? '—' : `${report.responseRate}%`, previousReport.responseRate, 'Applications with an incoming reply divided by applications with a matched sent application email.', report.responseRate)
+      card('Applications', report.applications.length, previousReport.applications.length),
+      card('Application emails', report.applicationEmails.length, previousReport.applicationEmails.length),
+      card('Replies', report.replies.length, previousReport.replies.length),
+      card('Interviews', report.interviews.length, previousReport.interviews.length),
+      card('Offers', report.offers.length, previousReport.offers.length, 'Applications submitted this week currently marked as Offer.'),
+      card('Response rate', report.responseRate == null ? '—' : `${report.responseRate}%`, previousReport.responseRate, 'Applications with an incoming reply divided by applications with a matched sent application email.', report.responseRate)
     ].join('');
   }
 
@@ -403,7 +415,8 @@
     weeklyReportPreviewTrigger = trigger?.getClientRects().length ? trigger : document.activeElement;
     $('#weeklyReportPreviewDate').textContent = weeklyRangeLabel(report.range);
     renderWeeklyReportStatus($('#weeklyReportPreviewStatus'), 0);
-    $('#weeklyReportPreviewMetrics').innerHTML = weeklyReportMetricCards(report, weeklyReportData(-1));
+    $('#weeklyReportPreviewMetrics').innerHTML = weeklyReportMetricCards(report, weeklyReportData(-1), true);
+    $('#weeklyReportPreviewEmpty').hidden = [report.applications, report.applicationEmails, report.replies, report.interviews, report.offers].some(items => items.length);
     $('#weeklyReportPreviewLink').href = weeklyReportPath(report.range.start);
     preview.showModal();
   }

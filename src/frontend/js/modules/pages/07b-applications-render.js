@@ -160,7 +160,22 @@
     $('#applicationSelectionCount').textContent = `${selectedApplicationIds.size} selected`;
     if (!filtered.length) {
       const isFiltered = pipeline.length > 0;
-      target.innerHTML = `<div class="application-empty"><h3>${isFiltered ? 'No matching applications' : 'No applications yet'}</h3>${isFiltered ? '<button class="button button-secondary" type="button" data-clear-application-filters>Clear filters</button>' : '<button class="button button-primary" type="button" data-open-add>Add application</button>'}</div>`;
+      target.innerHTML = `<div class="application-empty">
+        <svg width="108" height="90" viewBox="0 0 108 90" aria-hidden="true" focusable="false">
+          <ellipse cx="54" cy="82" rx="40" ry="4" fill="#8594c8" opacity=".18"/>
+          <rect x="19" y="13" width="49" height="64" rx="6" fill="#dfe5ff" transform="rotate(-12 43 45)"/>
+          <path d="M37 6h27l15 15v51a6 6 0 0 1-6 6H37a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6Z" fill="white" stroke="#95a5d8" stroke-width="1.5"/>
+          <path d="M64 6v11a4 4 0 0 0 4 4h11" fill="#dfe5ff" stroke="#95a5d8" stroke-width="1.5"/>
+          <g stroke-linecap="round" stroke-width="4">
+            <path d="M42 25h13" stroke="#263562"/>
+            <path d="M42 36h25M42 46h16M42 56h10" stroke="#bac5e4"/>
+            <path d="M84 68l12 12" stroke="#263562" stroke-width="7"/>
+            <circle cx="74" cy="57" r="15" fill="#eef2ff" stroke="#4459bd"/>
+          </g>
+        </svg>
+        <h3>${isFiltered ? 'No matching applications' : 'No applications yet'}</h3>
+        ${isFiltered ? '<button class="button button-secondary" type="button" data-clear-application-filters>Clear filters</button>' : '<button class="button button-primary" type="button" data-open-add>Add application</button>'}
+      </div>`;
       return;
     }
     const sortedApplications = sortApplicationList(filtered, $('#applicationOrderSort').value);

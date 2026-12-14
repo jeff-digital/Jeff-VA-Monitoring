@@ -3378,7 +3378,22 @@
     $('#applicationSelectionCount').textContent = `${selectedApplicationIds.size} selected`;
     if (!filtered.length) {
       const isFiltered = pipeline.length > 0;
-      target.innerHTML = `<div class="application-empty"><h3>${isFiltered ? 'No matching applications' : 'No applications yet'}</h3>${isFiltered ? '<button class="button button-secondary" type="button" data-clear-application-filters>Clear filters</button>' : '<button class="button button-primary" type="button" data-open-add>Add application</button>'}</div>`;
+      target.innerHTML = `<div class="application-empty">
+        <svg width="108" height="90" viewBox="0 0 108 90" aria-hidden="true" focusable="false">
+          <ellipse cx="54" cy="82" rx="40" ry="4" fill="#8594c8" opacity=".18"/>
+          <rect x="19" y="13" width="49" height="64" rx="6" fill="#dfe5ff" transform="rotate(-12 43 45)"/>
+          <path d="M37 6h27l15 15v51a6 6 0 0 1-6 6H37a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6Z" fill="white" stroke="#95a5d8" stroke-width="1.5"/>
+          <path d="M64 6v11a4 4 0 0 0 4 4h11" fill="#dfe5ff" stroke="#95a5d8" stroke-width="1.5"/>
+          <g stroke-linecap="round" stroke-width="4">
+            <path d="M42 25h13" stroke="#263562"/>
+            <path d="M42 36h25M42 46h16M42 56h10" stroke="#bac5e4"/>
+            <path d="M84 68l12 12" stroke="#263562" stroke-width="7"/>
+            <circle cx="74" cy="57" r="15" fill="#eef2ff" stroke="#4459bd"/>
+          </g>
+        </svg>
+        <h3>${isFiltered ? 'No matching applications' : 'No applications yet'}</h3>
+        ${isFiltered ? '<button class="button button-secondary" type="button" data-clear-application-filters>Clear filters</button>' : '<button class="button button-primary" type="button" data-open-add>Add application</button>'}
+      </div>`;
       return;
     }
     const sortedApplications = sortApplicationList(filtered, $('#applicationOrderSort').value);
@@ -3433,7 +3448,18 @@
     const allReminders = data.toApply || [];
     const query = $('#toApplySearch').value.trim().toLowerCase();
     const sort = $('#toApplySort').value;
-    const reminders = allReminders.filter(item => [item.title, item.link, item.notes].join(' ').toLowerCase().includes(query));
+    const matches = allReminders.filter(item => [item.title, item.link, item.notes].join(' ').toLowerCase().includes(query));
+    const currentDate = today();
+    const groups = { all: matches, overdue: [], today: [], upcoming: [] };
+    matches.forEach(item => {
+      if (item.dueDate) groups[item.dueDate < currentDate ? 'overdue' : item.dueDate === currentDate ? 'today' : 'upcoming'].push(item);
+    });
+    let reminders = matches;
+    document.querySelectorAll('#toApplyView [data-deadline]').forEach(button => {
+      const group = groups[button.dataset.deadline];
+      button.querySelector('span').textContent = group.length;
+      if (button.getAttribute('aria-pressed') === 'true') reminders = group;
+    });
     reminders.sort((first, second) => {
       if (sort === 'title-asc') return String(first.title || '').localeCompare(String(second.title || ''), undefined, { sensitivity: 'base' });
       const dateOrder = String(first.dueDate || '').localeCompare(String(second.dueDate || ''));
@@ -3444,10 +3470,24 @@
       : `${plural(reminders.length, 'reminder')} of ${plural(allReminders.length, 'reminder')}`;
     target.classList.toggle('is-empty', !reminders.length);
     if (!reminders.length) {
-      target.innerHTML = `<div class="to-apply-empty">${allReminders.length ? 'No matching reminders.' : 'No application reminders yet.'}</div>`;
+      const filtered = allReminders.length || query || reminders !== matches;
+      target.innerHTML = `<div class="to-apply-empty">
+        <svg width="140" height="104" viewBox="0 0 140 104" aria-hidden="true">
+          <ellipse cx="70" cy="94" rx="53" ry="5" fill="#8594c8" opacity=".16"/>
+          <rect x="28" y="16" width="62" height="74" rx="8" fill="#dfe5ff" transform="rotate(-13 59 53)"/>
+          <rect x="43" y="10" width="62" height="82" rx="8" fill="white" stroke="#95a5d8" stroke-width="1.5"/>
+          <rect x="60" y="5" width="28" height="11" rx="4" fill="#263562"/>
+          <path d="M65 33h26M65 50h26M65 67h15" stroke="#bac5e4" stroke-width="4" stroke-linecap="round"/>
+          <path d="M52 32l3 3 5-6M52 49l3 3 5-6M52 66l3 3 5-6" fill="none" stroke="#566bd1" stroke-width="2"/>
+          <circle cx="102" cy="75" r="19" fill="#4459bd" stroke="white" stroke-width="3"/>
+          <path d="M102 65v10l7 4" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        </svg>
+        <h2>${filtered ? 'No matching reminders' : 'No application reminders yet'}</h2>
+        <p>${filtered ? 'Try another search or clear the deadline filter.' : 'Save a job link and set a deadline to remember when to apply.'}</p>
+        ${filtered ? '<button type="button" class="button" data-reset-reminders>Clear filters</button>' : '<button type="button" class="button button-primary" data-add-reminder>Add reminder</button>'}
+      </div>`;
       return;
     }
-    const currentDate = today();
     target.innerHTML = `<div class="application-table-wrap"><table class="application-data-table to-apply-data-table"><thead><tr><th scope="col">Opportunity</th><th scope="col">Deadline</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${reminders.map(item => {
       const overdue = item.dueDate < currentDate;
       const dueToday = item.dueDate === currentDate;
@@ -11999,9 +12039,24 @@
 
   // To Apply page controls.
   $('#addToApplyButton')?.addEventListener('click', () => openToApplyModal());
+  const reminderScopes = document.querySelectorAll('#toApplyView [data-deadline]');
+  function selectReminderScope(scope) {
+    reminderScopes.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.deadline === scope)));
+    renderToApplyList();
+  }
+  reminderScopes.forEach(button => button.addEventListener('click', () => selectReminderScope(button.dataset.deadline)));
+  $('#toApplyList')?.addEventListener('click', event => {
+    if (event.target.closest('[data-add-reminder]')) openToApplyModal();
+    if (event.target.closest('[data-reset-reminders]')) {
+      $('#toApplySearch').value = '';
+      selectReminderScope('all');
+      $('#toApplySearch').focus();
+    }
+  });
   $('#toApplySearch')?.addEventListener('input', renderToApplyList);
   $('#toApplySort')?.addEventListener('change', renderToApplyList);
   enhanceWorkspaceSelect($('#toApplySort'), { labelText: 'Sort reminders', refreshTarget: $('#toApplyView') });
+  $('#closeToApply')?.addEventListener('click', () => $('#toApplyModal').close('cancel'));
   $('#toApplyForm')?.addEventListener('submit', saveToApply);
   let toApplyActionId = null;
   function openToApplyActions(id) {
@@ -16090,7 +16145,8 @@
     return status ? statusPill(status) : '<span class="weekly-report-muted">—</span>';
   }
 
-  function weeklyChange(current, previous) {
+  function weeklyChange(current, previous, compact = false) {
+    if (compact && (current == null || previous == null || current === previous)) return '';
     if (current == null || previous == null) return '<span class="weekly-report-change neutral">No baseline</span>';
     if (previous === 0) return current === 0
       ? '<span class="weekly-report-change neutral">No change</span>'
@@ -16101,8 +16157,18 @@
     return `<span class="weekly-report-change ${direction}">${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% vs last week</span>`;
   }
 
-  function weeklyStatCard(label, value, previous, title = '', trendValue = typeof value === 'number' ? value : null) {
-    return `<article class="weekly-report-stat-card"${title ? ` title="${escapeHtml(title)}"` : ''}><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong>${weeklyChange(trendValue, previous)}</article>`;
+  const weeklyPreviewIcons = {
+    Applications: 'M5 2h10l4 4v16H5ZM9 10h6m-6 4h6m-6 4h4',
+    'Application emails': 'M2 5h20v14H2ZM2 6l10 8L22 6',
+    Replies: 'M10 4 2 11l8 7v-4q8 0 12 6-1-12-12-12Z',
+    Interviews: 'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5',
+    Offers: 'M2 7h20v14H2ZM8 7V3h8v4M2 12q10 5 20 0m-10 1v4',
+    'Response rate': 'M5 19 19 5M9 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M20 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0'
+  };
+
+  function weeklyStatCard(compact, label, value, previous, title = '', trendValue = typeof value === 'number' ? value : null) {
+    const icon = compact ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${weeklyPreviewIcons[label]}"/></svg>` : '';
+    return `<article class="weekly-report-stat-card"${title ? ` title="${escapeHtml(title)}"` : ''}><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}${icon}</strong>${weeklyChange(trendValue, previous, compact)}</article>`;
   }
 
   function renderWeeklyReportActivities(report) {
@@ -16146,14 +16212,15 @@
       : weeklyEmptyRow('No applications this week yet.', 2);
   }
 
-  function weeklyReportMetricCards(report, previousReport) {
+  function weeklyReportMetricCards(report, previousReport, compact = false) {
+    const card = weeklyStatCard.bind(null, compact);
     return [
-      weeklyStatCard('Applications', report.applications.length, previousReport.applications.length),
-      weeklyStatCard('Application emails', report.applicationEmails.length, previousReport.applicationEmails.length),
-      weeklyStatCard('Replies', report.replies.length, previousReport.replies.length),
-      weeklyStatCard('Interviews', report.interviews.length, previousReport.interviews.length),
-      weeklyStatCard('Offers', report.offers.length, previousReport.offers.length, 'Applications submitted this week currently marked as Offer.'),
-      weeklyStatCard('Response rate', report.responseRate == null ? '—' : `${report.responseRate}%`, previousReport.responseRate, 'Applications with an incoming reply divided by applications with a matched sent application email.', report.responseRate)
+      card('Applications', report.applications.length, previousReport.applications.length),
+      card('Application emails', report.applicationEmails.length, previousReport.applicationEmails.length),
+      card('Replies', report.replies.length, previousReport.replies.length),
+      card('Interviews', report.interviews.length, previousReport.interviews.length),
+      card('Offers', report.offers.length, previousReport.offers.length, 'Applications submitted this week currently marked as Offer.'),
+      card('Response rate', report.responseRate == null ? '—' : `${report.responseRate}%`, previousReport.responseRate, 'Applications with an incoming reply divided by applications with a matched sent application email.', report.responseRate)
     ].join('');
   }
 
@@ -16322,7 +16389,8 @@
     weeklyReportPreviewTrigger = trigger?.getClientRects().length ? trigger : document.activeElement;
     $('#weeklyReportPreviewDate').textContent = weeklyRangeLabel(report.range);
     renderWeeklyReportStatus($('#weeklyReportPreviewStatus'), 0);
-    $('#weeklyReportPreviewMetrics').innerHTML = weeklyReportMetricCards(report, weeklyReportData(-1));
+    $('#weeklyReportPreviewMetrics').innerHTML = weeklyReportMetricCards(report, weeklyReportData(-1), true);
+    $('#weeklyReportPreviewEmpty').hidden = [report.applications, report.applicationEmails, report.replies, report.interviews, report.offers].some(items => items.length);
     $('#weeklyReportPreviewLink').href = weeklyReportPath(report.range.start);
     preview.showModal();
   }
@@ -17866,7 +17934,7 @@
     function navigation(){return {view:activeView,clientId:activeView==='hired' && !showingHiredClientList?hiredEditingId:'',clientTab:$('#hiredDetailPanel [data-client-detail-tab].active')?.dataset.clientDetailTab || 'overview',dashboardTab:activeDashboardTab,previewId:$('#invoiceDraftPreviewModal')?.open?invoicePreviewSnapshot?.id || '':''};}
     function statusHost(form){
       if (form.id === 'walletEntryForm') return form.querySelector(':scope > .wallet-form-actions') || form;
-      if (form.id === 'subscriptionForm') return form.querySelector(':scope > footer') || form;
+      if (form.id === 'subscriptionForm' || form.id === 'toApplyForm') return form.querySelector(':scope > footer') || form;
       if (form.closest('#clientModal.application-detail-panel')) return form.querySelector(':scope > .modal-actions') || form;
       return form.querySelector(':scope > .invoice-check-footer') || form;
     }

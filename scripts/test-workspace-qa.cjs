@@ -144,6 +144,24 @@ const routes = {
       }
       await page.locator('#applicationDashboardTab').click();
       assert.equal(await page.locator('#applicationDashboardTab').getAttribute('aria-selected'), 'true');
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.waitForFunction(() => getComputedStyle(document.body).colorScheme === 'dark');
+      const contrast = await page.evaluate(() => {
+        function luminance(rgb) {
+          return rgb.match(/\d+/g).slice(0, 3).reduce((sum, channel, i) => {
+            const c = Number(channel) / 255;
+            return sum + [0.2126, 0.7152, 0.0722][i] * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+          }, 0);
+        }
+        const panel = document.querySelector('#applicationDashboardPanel');
+        return ['#openWeeklyReport', '.dashboard-overview-tabs [aria-pressed="true"]', '.recent-panel .status-pill', '.stat-card svg'].map(selector => {
+          const style = getComputedStyle(panel.querySelector(selector));
+          const ratio = (luminance(style.color) + .05) / (luminance(style.backgroundColor) + .05);
+          return [selector, Math.max(ratio, 1 / ratio)];
+        });
+      });
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+      for (const [selector, ratio] of contrast) assert.ok(ratio >= 4.5, selector + ' dark contrast ' + ratio);
       for (const [width, height] of [[1440, 739], [1366, 650], [1100, 720], [1440, 900]]) {
         await page.setViewportSize({ width, height });
         for (const section of [1, 0]) {

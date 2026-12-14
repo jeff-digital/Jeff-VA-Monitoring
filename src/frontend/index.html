@@ -10,10 +10,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" />
     <script src="/js/theme.js?v=20261029-dark-mode-white-text"></script>
-    <link rel="stylesheet" href="/css/styles.css?v=20261204-weekly-report-page" />
+    <link rel="stylesheet" href="/css/styles.css?v=20261215-reminder-details" />
     <link rel="stylesheet" href="/css/login-layout.css?v=20261101" />
     <link rel="stylesheet" href="/css/responsive-layout.css?v=20261204-weekly-report-page" />
-    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261214-client-cards" />
+    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261215-dark" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" />
   </head>
   <body class="workspace-starting">
@@ -583,6 +583,12 @@
             </div>
           </section>
           <section class="panel to-apply-page-panel">
+            <div class="reminder-scopes" role="group" aria-label="Filter by deadline">
+              <button type="button" data-deadline="all" aria-pressed="true">All <span>0</span></button>
+              <button type="button" data-deadline="overdue" aria-pressed="false">Overdue <span>0</span></button>
+              <button type="button" data-deadline="today" aria-pressed="false">Today <span>0</span></button>
+              <button type="button" data-deadline="upcoming" aria-pressed="false">Upcoming <span>0</span></button>
+            </div>
             <div class="to-apply-list" id="toApplyList"></div>
           </section>
         </section>
@@ -1360,14 +1366,24 @@
     <dialog class="modal small-modal" id="toApplyModal" aria-labelledby="toApplyModalTitle">
       <form method="dialog" id="toApplyForm" class="to-apply-form">
         <div class="modal-heading">
-          <div><h2 id="toApplyModalTitle">Add reminder</h2></div>
+          <div class="reminder-heading">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2v2m-6 6a6 6 0 0 1 12 0c0 5 2 5 2 7H4c0-2 2-2 2-7Zm4 10a2.2 2.2 0 0 0 4 0"/>
+            </svg>
+            <h2 id="toApplyModalTitle">Add reminder</h2>
+          </div>
+          <button class="icon-button" type="button" id="closeToApply" aria-label="Close reminder">&times;</button>
         </div>
-        <input type="hidden" id="toApplyId" />
-        <label class="form-field">Title <span class="required">*</span><input id="toApplyTitle" maxlength="150" required placeholder="e.g. Virtual assistant role" /></label>
-        <label class="form-field">Application link <span class="required">*</span><input id="toApplyLink" type="url" maxlength="500" required placeholder="https://example.com/job" /></label>
-        <label class="form-field">Date needed to apply <span class="required">*</span><input id="toApplyDate" type="date" required /></label>
-        <label class="form-field form-field-wide">Reason or notes <textarea id="toApplyNotes" maxlength="1000" rows="4" placeholder="Why is this on hold or what should I remember before applying?"></textarea></label>
-        <div class="modal-actions"><button class="button button-secondary" value="cancel" type="submit" formnovalidate>Cancel</button><button class="button button-primary" type="submit">Save reminder</button></div>
+        <div class="reminder-fields">
+          <input type="hidden" id="toApplyId" />
+          <label class="form-field">Title <span class="required">*</span><input id="toApplyTitle" maxlength="150" required placeholder="e.g. Virtual assistant role" /></label>
+          <label class="form-field">Application link <span class="required">*</span><input id="toApplyLink" type="url" maxlength="500" required placeholder="https://example.com/job" /></label>
+          <label class="form-field">Date needed to apply <span class="required">*</span><input id="toApplyDate" type="date" required /></label>
+          <label class="form-field form-field-wide">Reason or notes <textarea id="toApplyNotes" maxlength="1000" rows="4" placeholder="Why is this on hold or what should I remember before applying?"></textarea></label>
+        </div>
+        <footer>
+          <div class="modal-actions"><button class="button button-secondary" value="cancel" type="submit" formnovalidate>Cancel</button><button class="button button-primary" type="submit">Save reminder</button></div>
+        </footer>
       </form>
     </dialog>
     <dialog class="to-apply-actions-panel" id="toApplyActionsPanel" aria-labelledby="toApplyActionsTitle">
@@ -1628,11 +1644,13 @@
     <dialog class="modal weekly-report-preview" id="weeklyReportPreview" aria-labelledby="weeklyReportPreviewTitle" aria-describedby="weeklyReportPreviewDate">
       <form method="dialog">
         <header class="weekly-report-preview-header">
+          <svg class="report-emblem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3v18h18M8 15v-4m5 4V5m5 10V8"/></svg>
           <div><h2 id="weeklyReportPreviewTitle">Weekly report</h2><div class="weekly-report-header-meta"><p class="weekly-report-date" id="weeklyReportPreviewDate"></p><span class="weekly-report-status" id="weeklyReportPreviewStatus"></span></div></div>
           <button class="icon-button" type="submit" value="cancel" aria-label="Close weekly report preview">×</button>
         </header>
         <div class="weekly-report-metrics" id="weeklyReportPreviewMetrics"></div>
-        <div class="weekly-report-preview-actions"><a class="button button-primary" id="weeklyReportPreviewLink" href="/reports/weekly">View full report</a></div>
+        <p id="weeklyReportPreviewEmpty" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg>No application activity recorded this week.</p>
+        <div class="weekly-report-preview-actions"><a class="button button-primary" id="weeklyReportPreviewLink" href="/reports/weekly">View full report <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
       </form>
     </dialog>
 
@@ -2077,6 +2095,6 @@
     <script src="/js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
     <script src="/js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
     <script src="/js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
-    <script src="/js/app.js?v=20261214-client-cards"></script>
+    <script src="/js/app.js?v=20261215-reminder-label"></script>
   </body>
 </html>

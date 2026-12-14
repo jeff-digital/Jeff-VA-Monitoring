@@ -4,7 +4,18 @@
     const allReminders = data.toApply || [];
     const query = $('#toApplySearch').value.trim().toLowerCase();
     const sort = $('#toApplySort').value;
-    const reminders = allReminders.filter(item => [item.title, item.link, item.notes].join(' ').toLowerCase().includes(query));
+    const matches = allReminders.filter(item => [item.title, item.link, item.notes].join(' ').toLowerCase().includes(query));
+    const currentDate = today();
+    const groups = { all: matches, overdue: [], today: [], upcoming: [] };
+    matches.forEach(item => {
+      if (item.dueDate) groups[item.dueDate < currentDate ? 'overdue' : item.dueDate === currentDate ? 'today' : 'upcoming'].push(item);
+    });
+    let reminders = matches;
+    document.querySelectorAll('#toApplyView [data-deadline]').forEach(button => {
+      const group = groups[button.dataset.deadline];
+      button.querySelector('span').textContent = group.length;
+      if (button.getAttribute('aria-pressed') === 'true') reminders = group;
+    });
     reminders.sort((first, second) => {
       if (sort === 'title-asc') return String(first.title || '').localeCompare(String(second.title || ''), undefined, { sensitivity: 'base' });
       const dateOrder = String(first.dueDate || '').localeCompare(String(second.dueDate || ''));
@@ -15,10 +26,24 @@
       : `${plural(reminders.length, 'reminder')} of ${plural(allReminders.length, 'reminder')}`;
     target.classList.toggle('is-empty', !reminders.length);
     if (!reminders.length) {
-      target.innerHTML = `<div class="to-apply-empty">${allReminders.length ? 'No matching reminders.' : 'No application reminders yet.'}</div>`;
+      const filtered = allReminders.length || query || reminders !== matches;
+      target.innerHTML = `<div class="to-apply-empty">
+        <svg width="140" height="104" viewBox="0 0 140 104" aria-hidden="true">
+          <ellipse cx="70" cy="94" rx="53" ry="5" fill="#8594c8" opacity=".16"/>
+          <rect x="28" y="16" width="62" height="74" rx="8" fill="#dfe5ff" transform="rotate(-13 59 53)"/>
+          <rect x="43" y="10" width="62" height="82" rx="8" fill="white" stroke="#95a5d8" stroke-width="1.5"/>
+          <rect x="60" y="5" width="28" height="11" rx="4" fill="#263562"/>
+          <path d="M65 33h26M65 50h26M65 67h15" stroke="#bac5e4" stroke-width="4" stroke-linecap="round"/>
+          <path d="M52 32l3 3 5-6M52 49l3 3 5-6M52 66l3 3 5-6" fill="none" stroke="#566bd1" stroke-width="2"/>
+          <circle cx="102" cy="75" r="19" fill="#4459bd" stroke="white" stroke-width="3"/>
+          <path d="M102 65v10l7 4" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        </svg>
+        <h2>${filtered ? 'No matching reminders' : 'No application reminders yet'}</h2>
+        <p>${filtered ? 'Try another search or clear the deadline filter.' : 'Save a job link and set a deadline to remember when to apply.'}</p>
+        ${filtered ? '<button type="button" class="button" data-reset-reminders>Clear filters</button>' : '<button type="button" class="button button-primary" data-add-reminder>Add reminder</button>'}
+      </div>`;
       return;
     }
-    const currentDate = today();
     target.innerHTML = `<div class="application-table-wrap"><table class="application-data-table to-apply-data-table"><thead><tr><th scope="col">Opportunity</th><th scope="col">Deadline</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${reminders.map(item => {
       const overdue = item.dueDate < currentDate;
       const dueToday = item.dueDate === currentDate;

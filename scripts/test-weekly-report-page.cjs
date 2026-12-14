@@ -103,7 +103,7 @@ const pdfFixture = process.env.JEFF_VA_JSPDF_PATH || path.resolve(__dirname, '..
     await page.waitForFunction(() => document.querySelector('.weekly-report-nav [aria-current]').dataset.reportTarget === 'weeklyReportNotes');
     const lightSurface = await page.locator('.weekly-report-nav').evaluate(node => getComputedStyle(node).backgroundColor);
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
-    assert.notEqual(await page.locator('.weekly-report-nav').evaluate(node => getComputedStyle(node).backgroundColor), lightSurface);
+    await page.waitForFunction(light => getComputedStyle(document.querySelector('.weekly-report-nav')).backgroundColor !== light, lightSurface);
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
 
     await page.locator('#previousWeeklyReport').click();
@@ -156,6 +156,9 @@ const pdfFixture = process.env.JEFF_VA_JSPDF_PATH || path.resolve(__dirname, '..
     const preview = page.locator('#weeklyReportPreview');
     await trigger.click();
     assert.equal(await preview.locator('.weekly-report-stat-card').count(), 6);
+    assert.equal(await preview.locator('.weekly-report-stat-card svg[aria-hidden="true"]').count(), 6);
+    assert.equal(await preview.locator('#weeklyReportPreviewEmpty').isVisible(), false);
+    assert.equal(await preview.getByText('No change').count(), 0);
     assert.equal(await page.locator('#weeklyReportView').isVisible(), false);
     for (let index = 0; index < 4; index++) {
       await page.keyboard.press('Tab');
@@ -173,6 +176,16 @@ const pdfFixture = process.env.JEFF_VA_JSPDF_PATH || path.resolve(__dirname, '..
     await preview.getByRole('link', { name: 'View full report' }).click();
     assert.equal(new URL(page.url()).pathname, current);
     assert.equal(await page.locator('#weeklyReportTitle').isVisible(), true);
+    records = {};
+    await go('/dashboard');
+    await page.locator('#applicationDashboardTab').click();
+    await trigger.click();
+    await preview.locator('#weeklyReportPreviewEmpty').waitFor();
+    for (const [width, height] of [[1440, 739], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      assert.equal(await preview.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), true);
+    }
+    await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

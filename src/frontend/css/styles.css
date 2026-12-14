@@ -7237,14 +7237,46 @@ body:has(#hiredView.active) .hired-card :is(.client-contract-status, .view-detai
 /* Compact Wallet workspace; dialogs and long lists scroll independently. */
 #walletView #walletEntryPanel { position: fixed; width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); margin: auto; overflow-y: auto; contain: layout paint style; will-change: transform; box-shadow: 0 24px 80px #17213b30; }
 #walletEntryPanel::backdrop { background: #17213b66; }
+html:has(#toApplyModal[open], #toApplyActionsPanel[open]) { scrollbar-gutter: auto; }
 #toApplyModal { position: fixed; inset: 0 0 0 auto; width: min(480px, 100vw); height: 100dvh; max-width: 100vw; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--theme-border, #e6e8f0); border-right: 0; border-radius: 16px 0 0 16px; background: var(--theme-surface, #fff); box-shadow: -12px 0 36px rgba(17, 24, 39, .16); }
 #toApplyModal:not([open]) { display: none; }
 #toApplyModal[open] { display: flex; flex-direction: column; }
 #toApplyModal::backdrop { background: rgba(20, 24, 20, .43); }
-#toApplyModal #toApplyForm { display: flex; flex: 1; flex-direction: column; min-height: 0; max-height: none; padding: 24px; overflow-y: auto; }
-#toApplyModal #toApplyForm .modal-heading { flex: 0 0 auto; }
-#toApplyModal #toApplyForm > .form-field { flex: 0 0 auto; }
-#toApplyModal #toApplyForm .modal-actions { margin-top: auto; flex: 0 0 auto; padding-top: 20px; }
+#toApplyModal #toApplyForm {
+  --drawer-pad: clamp(16px, 4vw, 24px);
+  display: flex; flex: 1; flex-direction: column; min-height: 0; max-height: none; gap: 0; padding: 0;
+}
+#toApplyModal #toApplyForm .modal-heading {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  margin: 0; padding: 16px var(--drawer-pad); border-bottom: 1px solid var(--modern-border);
+}
+#toApplyForm .reminder-heading { display: flex; align-items: center; gap: 10px; }
+#toApplyForm .reminder-heading svg {
+  padding: 7px; border-radius: 10px; color: var(--theme-info-text, #304878); background: var(--theme-info-soft, #edf2fd);
+}
+#toApplyModalTitle { margin: 0; font-size: 21px; color: var(--modern-text); }
+#toApplyModal .reminder-fields {
+  display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 18px;
+  grid-template-rows: repeat(3, auto) minmax(auto, 1fr);
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px var(--drawer-pad);
+}
+#toApplyForm .form-field { min-width: 0; color: var(--modern-text); }
+#toApplyForm .form-field input { min-height: 40px; }
+#toApplyForm .form-field :is(input, textarea) { border-color: var(--theme-info-border, #becbe1); }
+#toApplyForm .form-field :is(input, textarea):focus { border-color: var(--modern-accent); }
+#toApplyForm .form-field-wide { display: flex; flex-direction: column; gap: 5px; }
+#toApplyForm #toApplyNotes { flex: 1 0 auto; min-height: 100px; }
+#toApplyForm footer {
+  flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  padding: 16px var(--drawer-pad) max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--modern-border);
+}
+#toApplyForm footer .form-draft-status { flex: 1 0 104px; margin: 0; padding: 0; font-size: 12px; color: var(--modern-muted); }
+#toApplyModal #toApplyForm .modal-actions {
+  display: flex; justify-content: flex-end; align-items: center; gap: 12px;
+  margin: 0 0 0 auto; padding: 0; border: 0;
+}
+#toApplyForm .modal-actions .button { height: 40px; border-radius: 8px; }
 .to-apply-actions-panel { position: fixed; inset: 0 0 0 auto; display: flex; flex-direction: column; width: min(420px, 100vw); height: 100dvh; max-width: 100vw; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--theme-border, #e6e8f0); border-right: 0; border-radius: 16px 0 0 16px; background: var(--theme-surface, #fff); color: var(--ink); box-shadow: -12px 0 36px rgba(17, 24, 39, .16); }
 .to-apply-actions-panel:not([open]) { display: none; }
 .to-apply-actions-panel[open] { display: flex; }
@@ -8009,7 +8041,7 @@ body:has(#subscriptionsView.active) .topbar h1 { margin: 0; font-size: 24px; let
   #clientModal #clientForm :is(.form-column-label, .form-subsection-label) { font-size: 9px; }
   #clientModal #clientForm .modal-actions { flex-shrink: 0; margin: 0; padding: 10px 0 0; }
   body :is(.application-actions-panel, .wallet-actions-panel, .to-apply-actions-panel, .email-compose-side-panel)[open],
-  #toApplyModal[open], #subscriptionEditor[open] { inset: 10px; box-sizing: border-box; width: calc(100vw - 20px); max-width: calc(100vw - 20px); height: calc(100dvh - 20px); max-height: calc(100dvh - 20px); margin: 0; border: 1px solid var(--theme-border, #e0e5ec); border-radius: 12px; }
+  #subscriptionEditor[open] { inset: 10px; box-sizing: border-box; width: calc(100vw - 20px); max-width: calc(100vw - 20px); height: calc(100dvh - 20px); max-height: calc(100dvh - 20px); margin: 0; border: 1px solid var(--theme-border, #e0e5ec); border-radius: 12px; }
   body .active-client-drawer, body .active-client-drawer-layer[data-view="email"] .active-client-drawer, body .client-task-drawer { top: 10px; right: 10px; width: calc(100vw - 20px); max-width: calc(100vw - 20px); height: calc(100dvh - 20px); border-radius: 12px; border: 1px solid var(--theme-border, #e0e5ec); }
   body :is(.application-actions-panel-header, .wallet-actions-header, .to-apply-actions-header, .active-client-drawer-header, .client-task-drawer-header) { min-height: 0; padding: 16px 14px; gap: 10px; }
   body :is(.application-actions-panel-header, .wallet-actions-header, .to-apply-actions-header, .active-client-drawer-heading, .client-task-drawer-header) h2 { font-size: 18px; line-height: 1.3; }
@@ -8021,7 +8053,7 @@ body:has(#subscriptionsView.active) .topbar h1 { margin: 0; font-size: 24px; let
   body :is(.active-client-drawer-footer, .client-task-drawer-footer, .to-apply-actions-footer) { padding: 10px 12px max(10px, env(safe-area-inset-bottom)); gap: 6px; }
   body .active-client-drawer-view #clientForm .client-form-layout { padding: 12px; }
   body .active-client-drawer-view #clientForm .client-form-column { gap: 10px; }
-  #toApplyModal #toApplyForm, body .email-compose-side-panel #emailComposeForm { padding: 14px; }
+  body .email-compose-side-panel #emailComposeForm { padding: 14px; }
   #subscriptionEditor header { padding: 16px 14px; }
   #subscriptionEditor .subscription-form-body { padding: 14px; }
   #subscriptionEditor footer { padding: 12px 14px; gap: 8px; }
@@ -8549,16 +8581,16 @@ body:has(#hiredView.active) .hired-header-summary:not([hidden]) { flex-wrap: wra
 @media screen {
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --theme-surface: #151515;
-    --theme-raised: #1d1d1f;
-    --theme-hover: #29292d;
+    --theme-surface: #182234;
+    --theme-raised: #202d42;
+    --theme-hover: #2a3952;
     --theme-action: #35466e;
     --theme-action-hover: #435985;
-    --theme-translucent-surface: rgba(21,21,21,.92);
-    --theme-border: #39393e;
-    --theme-text: #fff;
-    --theme-muted: #fff;
-    --theme-subtle: #fff;
+    --theme-translucent-surface: rgba(24,34,52,.92);
+    --theme-border: #34435b;
+    --theme-text: #eef3fc;
+    --theme-muted: #b4c1d6;
+    --theme-subtle: #9eafc8;
     --theme-danger-soft: #321d23;
     --theme-danger-strong: #923e4d;
     --theme-danger-border: #77404d;
@@ -8579,7 +8611,7 @@ body:has(#hiredView.active) .hired-header-summary:not([hidden]) { flex-wrap: wra
     --theme-violet-strong: #644582;
     --theme-violet-border: #66507d;
     --theme-violet-text: #d6b4f7;
-    --color-background: #080808;
+    --color-background: #0f1726;
     --color-surface: var(--theme-surface);
     --color-border: var(--theme-border);
     --color-text-primary: var(--theme-text);
@@ -8587,9 +8619,9 @@ body:has(#hiredView.active) .hired-header-summary:not([hidden]) { flex-wrap: wra
     --color-primary: var(--theme-info-text);
     --color-primary-hover: #cedcff;
     --color-primary-soft: var(--theme-info-soft);
-    --color-neutral-50: #151515;
-    --color-neutral-100: #1d1d1f;
-    --color-neutral-200: #39393e;
+    --color-neutral-50: #182234;
+    --color-neutral-100: #202d42;
+    --color-neutral-200: #34435b;
     --color-neutral-400: #a3a3af;
     --color-neutral-600: #b4b4be;
     --color-neutral-800: #eeeeef;
@@ -8618,13 +8650,11 @@ body:has(#hiredView.active) .hired-header-summary:not([hidden]) { flex-wrap: wra
     --workspace-danger: var(--theme-danger-text);
   }
   :root[data-theme="dark"] .sidebar { background: #101010; }
-  /* Keep the black canvas consistent across the view-specific background rules. */
-  :root[data-theme="dark"] :is(body, .content, .login-screen) { background: #080808 !important; }
+
+  :root[data-theme="dark"] :is(body, .content, .login-screen) { background: #0f1726 !important; }
   :root[data-theme="dark"] :is(input, textarea, select) { color-scheme: dark; }
-  /* All workspace text stays white, including page-specific and inline colors.
-     Status backgrounds still distinguish success, warning, and error states. */
-  :root[data-theme="dark"] :where(body, body *) { color: #fff !important; }
-  :root[data-theme="dark"] :is(input, textarea)::placeholder { color: #fff; opacity: 1; }
+  :root[data-theme="dark"] body { color: var(--theme-text); }
+  :root[data-theme="dark"] :is(input, textarea)::placeholder { color: var(--theme-subtle); opacity: 1; }
   :root[data-theme="dark"] :focus-visible { outline: 2px solid #b1c8ff; outline-offset: 3px; }
 }
 :root[data-theme="light"] { color-scheme: light; }
