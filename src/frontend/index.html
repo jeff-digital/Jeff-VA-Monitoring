@@ -10,37 +10,36 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" />
     <script src="/js/theme.js?v=20261029-dark-mode-white-text"></script>
-    <link rel="stylesheet" href="/css/styles.css?v=20261215-reminder-details" />
-    <link rel="stylesheet" href="/css/login-layout.css?v=20261101" />
+    <link rel="stylesheet" href="/css/styles.css?v=20261215-welcome-align" />
+    <link rel="stylesheet" href="/css/login-layout.css?v=20261216-landscape" />
     <link rel="stylesheet" href="/css/responsive-layout.css?v=20261204-weekly-report-page" />
-    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261215-dark" />
+    <link rel="stylesheet" href="/css/modern-workspace.css?v=20261225-report" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" />
   </head>
   <body class="workspace-starting">
     <section class="login-screen" id="loginScreen" aria-label="Jeff VA login" inert>
-      <div class="login-form-panel">
+      <div class="login-top">
+        <div class="login-brand"><img src="/images/tab.png" alt="" width="42" height="42" /><span>Jeff VA<small>Monitoring</small></span></div>
+        <a class="login-home-link" href="/home/"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Back to home</a>
+      </div>
       <div class="login-card">
-        <div class="login-brand"><span class="brand-mark" aria-hidden="true"><img src="/images/tab.png" alt="" /></span><span>Jeff VA</span></div>
-        <h1>Welcome back</h1>
-        <p class="login-system-name">Management System | Jeff VA</p>
+        <h1>Welcome <em>back</em></h1>
+        <p class="login-system-name">Log in to your Jeff VA workspace.</p>
         <form id="loginForm" class="login-form" novalidate>
-          <label class="form-field">Email<input id="loginUsername" autocomplete="username" required placeholder="Enter your email" /></label>
-          <label class="form-field">Password<input id="loginPassword" type="password" autocomplete="current-password" required placeholder="••••••" /></label>
+          <label class="form-field">Email
+            <span class="login-input"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg><input id="loginUsername" autocomplete="username" required placeholder="Enter your email" /></span>
+          </label>
+          <label class="form-field">Password
+            <span class="login-input"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Enter your password" /></span>
+          </label>
           <p class="login-error" id="loginError" role="alert"></p>
           <button class="button button-primary login-submit" type="submit">Log in</button>
+          <div class="login-divider">or</div>
           <button class="button button-secondary login-google" type="button" id="loginGoogleButton"><svg class="login-google-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.97-3.38.97-2.6 0-4.8-1.76-5.59-4.13H3.07v2.59A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.41 13.92a6 6 0 0 1 0-3.84V7.49H3.07a10 10 0 0 0 0 9.02l3.34-2.59Z"/><path fill="#EA4335" d="M12 5.95c1.47 0 2.79.51 3.82 1.51l2.86-2.86A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.49l3.34 2.59C7.2 7.71 9.4 5.95 12 5.95Z"/></svg><span id="loginGoogleLabel">Log in with Google</span></button>
           <p class="gmail-status login-google-status" id="loginGoogleStatus" aria-live="polite"></p>
         </form>
       </div>
-      </div>
-      <aside class="login-identity-panel" aria-label="Jeff VA Monitoring">
-        <div class="login-identity">
-          <img class="login-identity-logo" src="/images/tab.png" width="280" height="280" alt="JA logo" />
-          <p class="login-identity-name">Jeff VA Monitoring</p>
-          <p class="login-identity-description">Your job search and client work.<br />One workspace.</p>
-        </div>
-        <a class="login-home-link" href="home/">Explore the system <span aria-hidden="true">↗</span></a>
-      </aside>
+
     </section>
     <div class="welcome-transition" id="welcomeTransition" role="status" aria-live="polite" hidden>
       <div class="welcome-transition-card">
@@ -386,7 +385,6 @@
           <nav class="weekly-report-breadcrumb" aria-label="Breadcrumb"><a href="/dashboard" id="weeklyReportDashboardLink">Dashboard</a><span aria-hidden="true">/</span><span aria-current="page">Weekly report</span></nav>
           <header class="weekly-report-header">
             <div class="weekly-report-header-title">
-              <p class="eyebrow">WEEKLY REPORT</p>
               <h1 id="weeklyReportTitle" tabindex="-1">Weekly report</h1>
               <div class="weekly-report-header-meta"><p class="weekly-report-date" id="weeklyReportDate"></p><span class="weekly-report-status" id="weeklyReportStatus" role="status"></span></div>
             </div>
@@ -399,7 +397,7 @@
                 <button class="button button-secondary" type="button" id="showCurrentWeeklyReport">Current week</button>
               </div>
               <div class="weekly-report-download-menu" id="weeklyReportDownloadMenu">
-                <button class="button button-secondary" type="button" id="weeklyReportDownloadMenuButton" aria-haspopup="menu" aria-expanded="false" aria-controls="weeklyReportDownloadOptions">Download</button>
+                <button class="button button-secondary" type="button" id="weeklyReportDownloadMenuButton" aria-haspopup="menu" aria-expanded="false" aria-controls="weeklyReportDownloadOptions"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg>Download</button>
                 <div class="weekly-report-download-options" id="weeklyReportDownloadOptions" role="menu" hidden>
                   <button type="button" role="menuitem" data-report-download="pdf" id="downloadWeeklyReport">Download PDF</button>
                   <button type="button" role="menuitem" data-report-download="all-weeks-pdf" id="downloadAllWeeksPdf">Download all weeks as PDF</button>
@@ -411,13 +409,13 @@
           </header>
           <div class="weekly-report-layout">
             <nav class="weekly-report-nav" aria-label="Weekly report sections">
-              <a href="#weeklyReportOverview" data-report-target="weeklyReportOverview" aria-current="location">Overview</a>
-              <a href="#weeklyReportApplications" data-report-target="weeklyReportApplications">Applications</a>
-              <a href="#weeklyReportEmails" data-report-target="weeklyReportEmails">Emails</a>
-              <a href="#weeklyReportInterviews" data-report-target="weeklyReportInterviews">Interviews</a>
-              <a href="#weeklyReportFollowUps" data-report-target="weeklyReportFollowUps">Follow-ups</a>
-              <a href="#weeklyReportSources" data-report-target="weeklyReportSources">Sources</a>
-              <a href="#weeklyReportNotes" data-report-target="weeklyReportNotes">Notes</a>
+              <a href="#weeklyReportOverview" data-report-target="weeklyReportOverview" aria-current="location"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Overview</a>
+              <a href="#weeklyReportApplications" data-report-target="weeklyReportApplications"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h10l4 4v16H5ZM9 10h6m-6 4h6m-6 4h4"/></svg>Applications</a>
+              <a href="#weeklyReportEmails" data-report-target="weeklyReportEmails"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v14H2ZM2 6l10 8L22 6"/></svg>Emails</a>
+              <a href="#weeklyReportInterviews" data-report-target="weeklyReportInterviews"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>Interviews</a>
+              <a href="#weeklyReportFollowUps" data-report-target="weeklyReportFollowUps"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11q6 0 6 7"/></svg>Follow-ups</a>
+              <a href="#weeklyReportSources" data-report-target="weeklyReportSources"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10m8 10V4m8 16v-6"/></svg>Sources</a>
+              <a href="#weeklyReportNotes" data-report-target="weeklyReportNotes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v13l-5 5H3ZM16 21v-5h5M8 8h8m-8 4h5"/></svg>Notes</a>
             </nav>
             <div class="weekly-report-content" id="weeklyReportContent">
               <section class="weekly-report-section" id="weeklyReportOverview" tabindex="-1" aria-labelledby="weeklyReportOverviewTitle">
@@ -426,12 +424,12 @@
                 <div class="weekly-report-metrics" id="weeklyReportMetrics"></div>
                 <div class="weekly-report-overview-grid weekly-report-overview-wide">
                   <section class="weekly-report-card">
-                    <div class="weekly-report-section-heading"><h3>Weekly goals</h3><span>Progress this week</span></div>
+                    <div class="weekly-report-section-heading"><h3>Weekly goal</h3></div>
                     <div id="weeklyReportGoals"></div>
                     <button class="text-button" type="button" id="weeklyReportSetGoal">Set weekly goals</button>
                   </section>
                   <section class="weekly-report-card">
-                    <div class="weekly-report-section-heading"><h3>Activity by day</h3><span>Applications and related activity</span></div>
+                    <div class="weekly-report-section-heading"><h3>Activity by day</h3><span>All tracked activity</span></div>
                     <div class="weekly-report-daily-chart" id="weeklyReportDailyChart" role="img" aria-label="Daily activity chart"></div>
                   </section>
                 </div>
@@ -2095,6 +2093,6 @@
     <script src="/js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
     <script src="/js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
     <script src="/js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
-    <script src="/js/app.js?v=20261215-reminder-label"></script>
+    <script src="/js/app.js?v=20261225-report"></script>
   </body>
 </html>

@@ -33,10 +33,10 @@ final class WorkspaceDialog extends AlertDialog {
         setCanceledOnTouchOutside(true);
     }
     private int dp(float n) { return Math.round(n * getContext().getResources().getDisplayMetrics().density); }
-    private int ink() { return spec.dark ? Color.WHITE : 0xFF1D1D1F; }
-    private int accent() { return spec.dark ? 0xFF70B7FF : 0xFF0066CC; }
-    private int surface() { return spec.dark ? 0xFF1C1C1E : Color.WHITE; }
-    private int line() { return spec.dark ? 0xFF38383A : 0xFFE5E5EA; }
+    private int ink() { return spec.dark ? Color.WHITE : 0xFF182643; }
+    private int accent() { return spec.dark ? 0xFFA3B7FF : 0xFF4055BA; }
+    private int surface() { return spec.dark ? 0xFF19253A : Color.WHITE; }
+    private int line() { return spec.dark ? 0xFF30405B : 0xFFDFE6F2; }
     private GradientDrawable shape(int fill, int radius, boolean border) {
         GradientDrawable d = new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(radius));
         if (border) d.setStroke(dp(1), line()); return d;
@@ -54,7 +54,7 @@ final class WorkspaceDialog extends AlertDialog {
         Button v = new Button(getContext()); v.setText(title); v.setTextSize(14); v.setAllCaps(false);
         v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); v.setMinHeight(dp(48)); v.setMinimumHeight(dp(48));
         v.setPadding(dp(16), dp(10), dp(16), dp(10)); v.setTextColor(primary ? Color.WHITE : ink());
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(primary ? 0xFF0066CC : (spec.dark ? 0xFF2C2C2E : 0xFFF2F2F7), 14, false), null));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(primary ? 0xFF4055BA : (spec.dark ? 0xFF23314A : 0xFFF1F4FA), 14, false), null));
         v.setOnTouchListener((view, event) -> { view.setAlpha(view.isEnabled() ? 1 : .45f); return false; }); return v;
     }
     private View content() {
@@ -83,12 +83,12 @@ final class WorkspaceDialog extends AlertDialog {
         if (spec.items != null) for (int i = 0; i < spec.items.length; i++) {
             final int index = i; String value = spec.items[i].toString();
             LinearLayout row = new LinearLayout(getContext()); row.setGravity(Gravity.CENTER_VERTICAL); row.setMinimumHeight(dp(56)); row.setPadding(dp(12), dp(8), dp(12), dp(8));
-            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(i == spec.selected ? (spec.dark ? 0xFF173858 : 0xFFE8F2FF) : surface(), 14, false), null));
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(i == spec.selected ? (spec.dark ? 0xFF27395F : 0xFFEBEFFF) : surface(), 14, false), null));
             row.addView(icon(actionIcon(value)), new LinearLayout.LayoutParams(dp(20), dp(20)));
             LinearLayout copy = column(); TextView label = text(value, 14, i == spec.selected); copy.addView(label);
             if (spec.choice && spec.title.toString().toLowerCase(Locale.ROOT).startsWith("sort")) {
                 String hint = value.equals("Due date") ? "Soonest due first" : value.equals("Newest") ? "Most recently added" : value.equals("Oldest") ? "Earliest added first" : "A to Z";
-                TextView description = text(hint, 12, false); description.setTextColor(spec.dark ? 0xFFCBD0DA : 0xFF626269); description.setPadding(0, dp(2), 0, 0); copy.addView(description);
+                TextView description = text(hint, 12, false); description.setTextColor(spec.dark ? 0xFFCBD0DA : 0xFF53637D); description.setPadding(0, dp(2), 0, 0); copy.addView(description);
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(14); lp.rightMargin = dp(10); row.addView(copy, lp);
             if (spec.choice) { TextView check = text(i == spec.selected ? "●" : "○", 20, false); check.setTextColor(accent()); row.addView(check); }

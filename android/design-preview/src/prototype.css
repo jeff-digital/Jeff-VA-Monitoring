@@ -180,3 +180,90 @@
 
 .m-nav{z-index:1;transition:bottom 260ms cubic-bezier(.2,.8,.2,1)}
 @media(prefers-reduced-motion:reduce){.m-nav{transition:none}}
+
+/* CRM palette shared by the workspace and its detail views. */
+.jv-app.m-app {
+  --bg:#f3f6fc; --surface:#fff; --line:#dfe6f2; --ink:#15233e;
+  --accent:#4055ba; --muted:#52627d; --tint:#e9eeff; --track:#e4eaf5;
+  background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.jv-app.m-app.dark {
+  --bg:#0e1626; --surface:#19253a; --line:#30415c; --ink:#f3f6ff;
+  --accent:#b2c3ff; --muted:#b8c7df; --tint:#293b61; --track:#202f47;
+}
+.m-app .m-header,.jv-app.m-app .m-nav {background:var(--surface);border-color:var(--line)}
+.m-app .m-header {padding:12px 18px;border-bottom:1px solid var(--line)}
+.m-app .m-header .jv-brand,.m-app .m-group-label {
+  color:var(--accent);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px
+}
+.m-header h2 {font-size:24px;letter-spacing:-.65px}
+.m-content {padding:14px 16px 28px}
+.m-app .m-header .jv-header-add,.m-app .m-action.primary,.m-sheet[data-theme] .m-action.primary,
+.m-app .m-toggle input:checked {background:#4055ba;color:white}
+.m-app .m-nav {padding:7px 6px max(7px,env(safe-area-inset-bottom));gap:2px}
+.jv-app.m-app .m-nav>button {color:var(--muted);border-radius:15px;font-weight:500;min-height:54px}
+.jv-app.m-app .m-nav>button.active {background:var(--tint);color:var(--accent);font-weight:700}
+.jv-app.m-app .jv-tabs {background:var(--track);margin:0 0 14px;padding:3px;border-radius:16px}
+.jv-app.m-app .jv-tabs button {color:var(--muted);font-weight:700;border-radius:13px;flex:1 0 auto}
+.jv-app.m-app .jv-tabs button.selected {color:white;background:#233762}
+.m-app.dark .m-content .jv-tabs button.selected {background:#415cb2}
+.jv-app.m-app :is(.m-card,.m-stat,.m-search,.m-list-picker,.m-mail-list) {
+  background:var(--surface);border:1px solid var(--line);border-radius:17px;
+  box-shadow:0 3px 7px #16294b06
+}
+.jv-app.m-app :is(.m-search,.m-list-picker) {border-radius:14px}
+.jv-app.m-app :is(.m-list-picker.is-filtered,.m-mail-row.unread,.m-icon-tile,.m-user-avatar,.jv-avatar,.m-mail-avatar) {
+  color:var(--accent);background:var(--tint)
+}
+.m-app :is(.m-icon-tile,.jv-avatar) {border-radius:14px}
+.m-app .m-section-title h3,.m-app .m-card h3 {font-weight:700;letter-spacing:-.3px;color:var(--ink)}
+.jv-app.m-app :is(.m-section-title>span,.m-intro,.m-stat small,.m-row-copy small,.m-task>p,.m-nav-row small,.m-search>svg,.m-footer-note,.m-email-copy p) {color:var(--muted)}
+.m-app .m-list-row {padding:15px;gap:12px;align-items:flex-start}
+.m-app .m-row-copy strong {font-size:15px;line-height:1.3}
+.m-app .m-row-meta {gap:8px;flex-wrap:wrap}
+.m-app .m-row-end {align-self:center}
+.m-app .m-badge {border-radius:24px;font-weight:700;font-size:11px}
+.jv-app.m-app .m-badge.neutral {background:var(--tint);color:var(--accent)}
+.jv-app.m-app .m-badge.good {background:#dff6ef;color:#106551}
+.jv-app.m-app .m-badge.warning {background:#ffebdf;color:#9a4212}
+.jv-app.m-app.dark .m-badge.good {background:#15423f;color:#8ae6ce}
+.jv-app.m-app.dark .m-badge.warning {background:#503731;color:#ffcca7}
+.m-app .m-action:not(.primary) {border:1px solid var(--line);color:var(--ink)}
+.m-app .m-task-check,.m-app .m-action:not(.primary)>svg:first-child {color:var(--accent)}
+.m-app .m-nav-row,.m-app .m-mail-row,.m-app .m-toggle {border-color:var(--line)}
+.m-app .m-group-label {margin:20px 2px 9px}
+.m-app .m-group-label:first-child {margin-top:3px}
+.m-app .m-news {overflow:hidden}
+.m-app .m-form :is(input,textarea,.m-form-choice) {background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px}
+.m-sheet[data-theme] .m-action,.m-sheet[data-theme] :is(input,textarea) {border-radius:13px}
+.m-app button:focus-visible,.m-sheet button:focus-visible {outline:2px solid #8196ff;outline-offset:-3px}
+
+/* Dashboard and finances */
+.crm-hero,.jv-app.m-app .m-card.m-wallet-summary {
+  background:radial-gradient(circle at 97% 15%,#ffffff0b 0 65px,transparent 66px 82px,#ffffff0a 83px 103px,transparent 104px),
+    linear-gradient(112deg,#182947,#344d98);
+  color:white;border:0;border-radius:19px;padding:19px 18px;box-shadow:0 6px 14px #1b356017
+}
+.crm-hero {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.crm-hero span {font-size:12px;color:#d5e1ff}
+.crm-hero h3 {font-size:21px;letter-spacing:-.6px;color:white;margin:5px 0 0}
+.crm-hero>svg {margin-right:6px;flex:none}
+.jv-app.m-app .m-wallet-summary :is(span,b,strong,p,div,small) {color:#f3f6ff}
+.crm-shortcuts {display:grid;grid-template-columns:repeat(4,1fr);margin:10px 0 12px}
+.crm-shortcuts button {appearance:none;border:0;background:transparent;font-family:inherit;display:grid;justify-items:center;gap:6px;padding:8px 0;font-size:12px;font-weight:500;color:var(--ink);border-radius:14px}
+.crm-shortcuts svg {box-sizing:content-box;padding:10px;border-radius:14px;color:var(--accent);background:var(--tint)}
+.crm-shortcuts button:active {background:var(--track)}
+.m-app .jv-stats {margin:0 0 12px;gap:10px}
+.jv-app.m-app .m-stat {position:relative;margin:0;padding:14px;gap:7px;min-height:88px}
+.jv-app.m-app .m-stat small {font-size:12px;font-weight:500}
+.jv-app.m-app .m-stat strong {font-size:26px}
+.m-stat>span {position:absolute;right:12px;bottom:12px;display:grid;place-items:center;width:32px;height:32px;border-radius:11px;background:var(--tint);color:var(--accent)}
+.m-stat>span svg {width:17px;height:17px}
+.m-stat:nth-child(2)>span {background:#def5ee;color:#11705b}
+.m-stat:nth-child(3)>span {background:#f0eaff;color:#6f4da8}
+.m-stat:nth-child(4)>span {background:#fff0da;color:#985508}
+.m-app.dark .m-stat>span {background:var(--tint);color:var(--accent)}
+.m-app .m-chart-panel .m-intro {margin:4px 0;font-size:12px}
+.m-app .m-chart-panel {padding:16px}
+.jv-preview-help h1 {color:#182947;letter-spacing:-1px}
+.jv-preview-help .jv-preview-tag {color:#4055ba}

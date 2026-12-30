@@ -183,7 +183,7 @@
     return `<span class="weekly-report-change ${direction}">${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% vs last week</span>`;
   }
 
-  const weeklyPreviewIcons = {
+  const weeklyMetricIcons = {
     Applications: 'M5 2h10l4 4v16H5ZM9 10h6m-6 4h6m-6 4h4',
     'Application emails': 'M2 5h20v14H2ZM2 6l10 8L22 6',
     Replies: 'M10 4 2 11l8 7v-4q8 0 12 6-1-12-12-12Z',
@@ -193,7 +193,7 @@
   };
 
   function weeklyStatCard(compact, label, value, previous, title = '', trendValue = typeof value === 'number' ? value : null) {
-    const icon = compact ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${weeklyPreviewIcons[label]}"/></svg>` : '';
+    const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${weeklyMetricIcons[label]}"/></svg>`;
     return `<article class="weekly-report-stat-card"${title ? ` title="${escapeHtml(title)}"` : ''}><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}${icon}</strong>${weeklyChange(trendValue, previous, compact)}</article>`;
   }
 
@@ -202,7 +202,7 @@
       ? report.activities
       : report.activities.filter(activity => activity.type === weeklyReportActivityFilter
         || (weeklyReportActivityFilter === 'Email' && activity.type === 'Reply'));
-    $('#weeklyReportActivityCount').textContent = plural(activities.length, 'activity');
+    $('#weeklyReportActivityCount').textContent = activities.length === 1 ? '1 activity' : `${activities.length} activities`;
     $('#weeklyReportActivities').innerHTML = activities.length
       ? activities.map(activity => `<tr><td>${escapeHtml(formatDate(dateKey(activity.date)))}</td><td>${escapeHtml(activity.type)}</td><td>${escapeHtml(activity.company || '—')}</td><td>${escapeHtml(activity.platform || '—')}</td><td>${weeklyStatusBadge(activity.status)}</td></tr>`).join('')
       : weeklyEmptyRow(weeklyReportActivityFilter === 'all' ? 'No applications or tracked activity this week yet.' : `No ${weeklyReportActivityFilter.toLowerCase()} activity this week.`, 5);
@@ -213,7 +213,7 @@
     $('#weeklyReportApplicationRows').innerHTML = report.applications.length
       ? report.applications.map(item => `<tr><td>${escapeHtml(formatDate(dateKey(item.appliedDate)))}</td><td>${escapeHtml(item.clientName || 'Untitled application')}</td><td>${escapeHtml(item.platform || '—')}</td><td>${weeklyStatusBadge(item.status)}</td></tr>`).join('')
       : weeklyEmptyRow('No applications this week yet. Add an application to start building your report.', 4);
-    $('#weeklyReportReplyTotal').textContent = plural(report.replies.length, 'reply');
+    $('#weeklyReportReplyTotal').textContent = report.replies.length;
     $('#weeklyReportEmailRows').innerHTML = [...report.emails.map(email => ({ email, type: 'Sent' })), ...report.replies.map(email => ({ email, type: 'Reply' }))]
       .sort((a, b) => new Date(b.email.date) - new Date(a.email.date))
       .map(({ email, type }) => {
@@ -279,12 +279,12 @@
     });
     const dailyMax = Math.max(1, ...dailyCounts.map(item => item.count));
     $('#weeklyReportDailyChart').classList.toggle('is-empty', dailyCounts.every(item => item.count === 0));
-    $('#weeklyReportDailyChart').innerHTML = dailyCounts.map(item => `<div class="weekly-report-day" title="${escapeHtml(formatDate(item.key))}: ${plural(item.count, 'activity')}" aria-label="${escapeHtml(formatDate(item.key))}: ${plural(item.count, 'activity')}"><div class="weekly-report-day-track"><i style="height:${Math.max(item.count ? 8 : 0, (item.count / dailyMax) * 100)}%"></i></div><strong>${item.count}</strong><span>${item.day}</span></div>`).join('');
+    $('#weeklyReportDailyChart').innerHTML = dailyCounts.map(item => `<div class="weekly-report-day" title="${escapeHtml(formatDate(item.key))}: ${item.count === 1 ? '1 activity' : `${item.count} activities`}" aria-label="${escapeHtml(formatDate(item.key))}: ${item.count === 1 ? '1 activity' : `${item.count} activities`}"><div class="weekly-report-day-track"><i style="height:${Math.max(item.count ? 8 : 0, (item.count / dailyMax) * 100)}%"></i></div><strong>${item.count}</strong><span>${item.day}</span></div>`).join('');
     const goal = normalizeWeeklyActivityGoal(data.weeklyActivityGoal);
     $('#weeklyReportGoals').innerHTML = weeklyReportOffset < 0
       ? '<p class="weekly-report-empty">Weekly goals are only available for the current week.</p>'
       : goal
-        ? `<p class="weekly-report-goal-progress"><strong>${total} of ${plural(goal, 'application')}</strong><progress value="${Math.min(total, goal)}" max="${goal}" aria-label="Weekly application goal progress"></progress></p>`
+        ? `<p class="weekly-report-goal-progress"><strong>${total} of ${plural(goal, 'application')}</strong><span class="weekly-goal-percent" aria-hidden="true" style="--completion:${Math.min(100, total / goal * 100)}%">${Math.round(total * 100 / goal)}%</span><progress value="${Math.min(total, goal)}" max="${goal}" aria-label="Weekly application goal progress"></progress></p>`
         : '<p class="weekly-report-empty">Weekly goal tracking is not configured yet.</p>';
     $('#weeklyReportSetGoal').hidden = weeklyReportOffset < 0;
     $('#weeklyReportSetGoal').textContent = goal ? 'Edit weekly goals' : 'Set weekly goals';
@@ -295,7 +295,7 @@
     $('#weeklyReportSourceEffectiveness').innerHTML = report.sources.length
       ? report.sources.slice(0, 6).map(source => `<div class="weekly-report-source"><span title="${escapeHtml(source.platform)}">${escapeHtml(source.platform)}</span><i><b style="width:${Math.max(4, (source.count / Math.max(1, report.sources[0].count)) * 100)}%"></b></i><strong>${source.count}</strong><small>${source.replyRate == null ? '—' : `${source.replyRate}% reply rate`}</small></div>`).join('')
       : '<p class="weekly-report-empty">No application sources to compare yet.</p>';
-    $('#weeklyReportEmailTotal').textContent = plural(report.emails.length, 'email');
+    $('#weeklyReportEmailTotal').textContent = report.emails.length;
     $('#weeklyReportEmailBreakdown').innerHTML = Object.keys(report.emailTypes).length
       ? Object.entries(report.emailTypes).sort((a, b) => b[1] - a[1]).map(([type, count]) => `<span>${escapeHtml(type)} · ${count}</span>`).join('')
       : '<p class="weekly-report-empty">No emails sent in this period.</p>';

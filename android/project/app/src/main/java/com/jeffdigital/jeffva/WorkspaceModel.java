@@ -35,16 +35,41 @@ final class WorkspaceModel {
         if (rate.signum() < 0 || hours.signum() <= 0 || hours.compareTo(new BigDecimal("168")) > 0) throw new IllegalArgumentException("Enter a positive work week up to 168 hours and a nonnegative rate.");
         return (monthly ? rate : rate.multiply(hours).multiply(new BigDecimal("52")).divide(new BigDecimal("12"), 8, RoundingMode.HALF_UP)).setScale(2, RoundingMode.HALF_UP);
     }
-    static int[] reminderCounts(JSONObject data, String today, String soon, boolean tasksEnabled, boolean renewalsEnabled) {
-        int tasks = 0, renewals = 0;
-        if (tasksEnabled) for (String collection : new String[]{"dailyTasks", "clientTasks"}) for (JSONObject task : records(data, collection)) {
-            String due = text(task, collection.equals("dailyTasks") ? "taskDate" : "dueDate");
-            if (!due.isEmpty() && validDate(due) && due.compareTo(today) <= 0 && text(task, "completedAt").isEmpty() && !"done".equals(text(task, "status"))) tasks++;
+    static int[] reminderCounts(JSONObject data, String today, String soon, boolean tasks, boolean renewals) {
+        int[] counts = new int[2];
+        for (String key : dueKeys(data, today, soon, tasks, renewals)) counts[key.startsWith("subscriptions:") ? 1 : 0]++;
+        return counts;
+    }
+
+    // Compare identities, not totals. A completed task can be replaced by another on the same sync.
+    static int[] newReminders(JSONObject before, JSONObject after, String today, String soon, boolean tasks, boolean renewals) {
+        java.util.Set<String> added = dueKeys(after, today, soon, tasks, renewals);
+        added.removeAll(dueKeys(before, today, soon, tasks, renewals));
+        int[] counts = new int[2];
+        for (String key : added) counts[key.startsWith("subscriptions:") ? 1 : 0]++;
+        return counts;
+    }
+
+    private static java.util.Set<String> dueKeys(JSONObject data, String today, String soon, boolean tasks, boolean renewals) {
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (String collection : new String[]{"dailyTasks", "clientTasks", "subscriptions"}) {
+            boolean renewal = collection.equals("subscriptions");
+            if (renewal ? !renewals : !tasks) continue;
+            String dateField = renewal ? "expiryDate" : collection.equals("dailyTasks") ? "taskDate" : "dueDate";
+            int index = 0;
+            for (JSONObject item : records(data, collection)) {
+                index++;
+                String date = text(item, dateField);
+                if (date.isEmpty() || !validDate(date)) continue;
+                if (renewal) {
+                    if (item.optBoolean("completed") || "cancelled".equals(text(item, "tracking"))
+                        || date.compareTo(today) < 0 || date.compareTo(soon) > 0) continue;
+                } else if (taskComplete(item) || date.compareTo(today) > 0) continue;
+                String id = text(item, "id");
+                keys.add(collection + ":" + (id.isEmpty() ? "#" + index : id) + ":" + date);
+            }
         }
-        if (renewalsEnabled) for (JSONObject sub : records(data, "subscriptions")) {
-            String due = text(sub, "expiryDate"); if (!due.isEmpty() && validDate(due) && due.compareTo(today) >= 0 && due.compareTo(soon) <= 0) renewals++;
-        }
-        return new int[]{tasks, renewals};
+        return keys;
     }
     static String now() {
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
@@ -109,6 +134,18 @@ final class WorkspaceModel {
     static boolean ended(JSONObject client) {
         String end = text(client, "contractEndDate");
         return "Contract Ended".equals(text(client, "contractStatus")) || (!end.isEmpty() && end.compareTo(today()) < 0);
+    }
+    static boolean followUpDue(JSONObject item, String today) {
+        String status = text(item, "status"), due = text(item, "followUpDate");
+        return !due.isEmpty() && validDate(due) && due.compareTo(today) <= 0
+            && text(item, "followUpSentAt").isEmpty()
+            && !"Active client".equals(status) && !"Not selected".equals(status)
+            && !"Rejected".equals(status) && !"Withdrawn".equals(status);
+    }
+    static boolean endingSoon(JSONObject item, String today, String soon) {
+        String end = text(item, "contractEndDate");
+        return "Active client".equals(text(item, "status")) && !"Contract Ended".equals(text(item, "contractStatus"))
+            && !end.isEmpty() && validDate(end) && end.compareTo(today) >= 0 && end.compareTo(soon) <= 0;
     }
     static boolean active(JSONObject client) { return "Active client".equals(text(client, "status")) && !ended(client); }
     static boolean validDate(String value) {

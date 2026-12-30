@@ -1,5 +1,19 @@
 # Android changes
 
+## 1.6.0
+
+- Added a branded sign-in animation, keyboard submission and a brief welcome after a successful login. Android motion preferences are respected.
+- Added dashboard shortcuts, due follow-ups, linked metric filters, client task lists and status cards for leads and clients.
+- Open an email draft directly from a client or application with a saved email address.
+- Excluded sent follow-ups and rejected applications from the due queue.
+
+## 1.5.0
+
+- Updated the native sign-in page, dashboards, navigation, lists, forms, charts and action sheets in both themes.
+- Added Wallet breakdown rows and a seven-day activity chart to the weekly report.
+- Added local alerts when foreground synchronization brings in newly due tasks or renewals within seven days. Completed and cancelled subscriptions are excluded.
+- Check notification channel settings before reporting a successful test. Turning reminders off clears the local snapshot and posted reminders.
+
 ## 1.4.1 — November 7, 2026
 
 - Added persistent native connection status, Retry and automatic recovery attempts without rebuilding open forms.

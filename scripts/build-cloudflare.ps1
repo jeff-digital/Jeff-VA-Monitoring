@@ -31,6 +31,7 @@ $copies = @{
   'css\responsive-layout.css' = 'css\responsive-layout.css'
   'css\modern-workspace.css' = 'css\modern-workspace.css'
   'images\tab.png' = 'images\tab.png'
+  'images\workspace-mountains.jpg' = 'images\workspace-mountains.jpg'
   'images\news-business.jpg' = 'images\news-business.jpg'
   'images\news-remote-work.jpg' = 'images\news-remote-work.jpg'
   'images\news-technology.jpg' = 'images\news-technology.jpg'

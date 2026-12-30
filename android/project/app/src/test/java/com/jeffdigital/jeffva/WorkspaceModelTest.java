@@ -88,4 +88,28 @@ public class WorkspaceModelTest {
         assertArrayEquals(new int[]{3, 0}, WorkspaceModel.reminderCounts(data, "2026-10-29", "2026-11-05", true, false));
         assertArrayEquals(new int[]{0, 0}, WorkspaceModel.reminderCounts(new JSONObject(), "2026-10-29", "2026-11-05", true, true));
     }
+
+    @org.junit.Test public void liveRemindersOnlyReportNewEligibleRecords() throws Exception {
+        JSONObject before = new JSONObject("{'dailyTasks':[{'id':'old','taskDate':'2026-10-29'}]}");
+        JSONObject after = new JSONObject("{'dailyTasks':[{'id':'new','taskDate':'2026-10-29'}],"
+            + "'subscriptions':[{'id':'a','expiryDate':'2026-11-01'},{'completed':true,'expiryDate':'2026-11-01'},"
+            + "{'tracking':'cancelled','expiryDate':'2026-11-01'}]}");
+        String today = "2026-10-29", soon = "2026-11-05";
+        assertArrayEquals(new int[]{1, 1}, WorkspaceModel.newReminders(before, after, today, soon, true, true));
+        assertArrayEquals(new int[]{0, 0}, WorkspaceModel.newReminders(after, after, today, soon, true, true));
+        assertArrayEquals(new int[]{0, 1}, WorkspaceModel.newReminders(before, after, today, soon, false, true));
+        assertArrayEquals(new int[]{1, 0}, WorkspaceModel.newReminders(before, after, today, soon, true, false));
+    }
+
+    @org.junit.Test public void crmAttentionUsesOutstandingDates() throws Exception {
+        JSONObject lead = new JSONObject("{'status':'Applied','followUpDate':'2026-12-01'}");
+        assertTrue(WorkspaceModel.followUpDue(lead, "2026-12-02"));
+        assertFalse(WorkspaceModel.followUpDue(lead, "2026-11-30"));
+        assertFalse(WorkspaceModel.followUpDue(lead.put("followUpSentAt", "2026-12-01"), "2026-12-02"));
+        lead.remove("followUpSentAt");
+        assertFalse(WorkspaceModel.followUpDue(lead.put("status", "Rejected"), "2026-12-02"));
+        JSONObject client = new JSONObject("{'status':'Active client','contractEndDate':'2026-12-31'}");
+        assertTrue(WorkspaceModel.endingSoon(client, "2026-12-01", "2026-12-31"));
+        assertFalse(WorkspaceModel.endingSoon(client.put("contractStatus", "Contract Ended"), "2026-12-01", "2026-12-31"));
+    }
 }

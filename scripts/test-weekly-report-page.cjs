@@ -69,6 +69,9 @@ const pdfFixture = process.env.JEFF_VA_JSPDF_PATH || path.resolve(__dirname, '..
     assert.match(await page.locator('#weeklyReportSummary').textContent(), /submitted 1 application/);
     assert.equal(await page.locator('#weeklyReportDailyChart .weekly-report-day-track').first().evaluate(node => node.getBoundingClientRect().height), 90);
     assert.match(await page.locator('#weeklyReportGoals').textContent(), /1 of 6 applications/);
+    assert.equal(await page.locator('#weeklyReportMetrics svg[aria-hidden="true"]').count(), 6);
+    assert.equal(await page.locator('#weeklyReportGoals .weekly-goal-percent').textContent(), '17%');
+    assert.equal(await page.locator('#weeklyReportHistory').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
     for (const [width, columns] of [[1440, 6], [1024, 3], [768, 3], [400, 2]]) {
       await page.setViewportSize({ width, height: 820 });
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
