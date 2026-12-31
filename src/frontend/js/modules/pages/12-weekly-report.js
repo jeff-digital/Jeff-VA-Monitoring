@@ -422,6 +422,7 @@
   }
 
   function renderWeeklyReportAvailability() {
+    if (scheduleYearReview()) return;
     const range = weekRange();
     const reportKey = `${range.start}|${range.end}`;
     if (activeView !== 'dashboard' || !currentUser || !dataReady || !supabaseDataLoaded || weeklyReportPreviewTimer

@@ -93,9 +93,12 @@ export async function passwordLogin(request, env) {
     const { locked } = await completed.json();
     if (success) return json(session);
     if (locked && event.result === 'failed') return json({ error: 'Five wrong-password attempts. Try again in five minutes.' }, 429);
+    if (event.result === 'failed' && [400, 401].includes(upstream.status)) {
+      return json({ code: 'invalid_credentials', error: 'Incorrect email or password.' }, 400);
+    }
     return json({ error: upstream.status === 429 ? 'Too many sign-in attempts. Please try again later.'
       : upstream.status >= 500 ? 'Sign-in is temporarily unavailable. Please try again.'
-        : 'Sign-in could not be completed. Check your email and password, and confirm your account if needed.' }, upstream.status === 429 ? 429 : upstream.status >= 500 ? 503 : 400);
+        : 'Check your email and password.' }, upstream.status === 429 ? 429 : upstream.status >= 500 ? 503 : 400);
   } catch { return json({ error: 'Secure sign-in tracking is unavailable. Please try again shortly.' }, 503); }
 }
 export async function loginActivity(request, env, user) {

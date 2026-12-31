@@ -3,6 +3,15 @@
   const loginError = $('#loginError');
   const loginUsername = $('#loginUsername');
   const loginPassword = $('#loginPassword');
+  const loginPasswordToggle = $('#loginPasswordToggle');
+  function setPasswordVisible(visible) {
+    loginPassword.type = visible ? 'text' : 'password';
+    loginPasswordToggle.textContent = visible ? 'Hide' : 'Show';
+    loginPasswordToggle.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+  }
+  loginPasswordToggle.addEventListener('click', () => setPasswordVisible(loginPassword.type === 'password'));
+  loginForm.addEventListener('reset', () => setPasswordVisible(false));
+  loginForm.addEventListener('input', () => { loginError.textContent = ''; });
   const loginSubmitButton = $('.login-submit', loginForm);
   const startupViews = $$('#workspaceShell > .content > .view');
   startupViews.forEach(view => { view.inert = true; });
@@ -14,13 +23,23 @@
   loginForm?.addEventListener('submit', async event => {
     event.preventDefault();
     event.stopPropagation();
-    const identity = loginUsername.value.trim();
+    setPasswordVisible(false);
+    const email = loginUsername.value.trim();
+    if (!email || !loginUsername.validity.valid || !email.includes('.', email.lastIndexOf('@'))) {
+      loginError.textContent = 'Enter a valid email address.';
+      loginUsername.focus();
+      return;
+    }
+    if (!loginPassword.value) {
+      loginError.textContent = 'Enter your password.';
+      loginPassword.focus();
+      return;
+    }
     const password = loginPassword.value;
     if (!supabaseConfigured()) {
       loginError.textContent = 'Sign-in is unavailable. Check the app configuration.';
       return;
     }
-    const email = identity.includes('@') ? identity : (window.SUPABASE_LOGIN_EMAIL || identity);
     loginError.textContent = '';
     activeAuthProvider = 'email';
     sessionStorage.setItem(AUTH_PROVIDER_SESSION_KEY, activeAuthProvider);
@@ -29,7 +48,9 @@
       const client = requireSupabase();
       const loginResponse = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(25000) });
-      const loginSession = await loginResponse.json();
+      const loginSession = await loginResponse.json().catch(() => null);
+      if (!loginSession) throw new Error('Sign-in is temporarily unavailable. Please try again.');
+      if (loginSession.code === 'invalid_credentials') throw new Error('Invalid login credentials');
       if (!loginResponse.ok) throw new Error(loginSession.error || 'Sign-in is temporarily unavailable.');
       const { data: authData, error } = await client.auth.setSession({ access_token: loginSession.access_token, refresh_token: loginSession.refresh_token });
       if (error) throw error;
@@ -38,13 +59,14 @@
     } catch (error) {
       activeAuthProvider = null;
       sessionStorage.removeItem(AUTH_PROVIDER_SESSION_KEY);
-      console.error(error);
       const message = error?.message?.trim() || '';
-      loginError.textContent = /invalid login credentials/i.test(message)
-        ? 'The account email or password is incorrect.'
-        : message
-          ? `Sign-in failed: ${message}`
-          : 'Sign-in failed. Check your connection and try again.';
+      if (/invalid login credentials/i.test(message)) {
+        loginError.textContent = 'Incorrect email or password.';
+      } else if (message.startsWith('Sign-in could not be completed. Check your email and password')) {
+        loginError.textContent = 'Check your email and password.';
+      } else {
+        loginError.textContent = message || 'Check your connection and try again.';
+      }
       loginPassword.value = '';
       loginPassword.focus();
     } finally {
@@ -203,6 +225,7 @@
     $('#mainSidebar').inert = false;
     $('#workspaceShell > .content > .topbar').inert = false;
     document.body.classList.remove('workspace-starting');
+    scheduleYearReview();
     $('#loginScreen').inert = false;
     $('#workspaceStartup').hidden = true;
     loginSubmitButton.disabled = Boolean(currentUser);

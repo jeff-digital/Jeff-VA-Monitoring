@@ -1,5 +1,16 @@
 # Android changes
 
+## 1.8.0
+
+- Added Year in Review with a yearly reminder, a year selector, monthly activity and a branded PDF saved using the Android document picker.
+
+## 1.7.0
+
+- Refreshed light and dark themes, navigation, typography, grouped tools, controls, forms and detail sheets.
+- Search across workspace features from More. Compose directly from Mail.
+- Reuse visible inbox rows, index message headers off the UI thread and defer full message formatting until opened.
+- Added Show password to sign-in.
+
 ## 1.6.0
 
 - Added a branded sign-in animation, keyboard submission and a brief welcome after a successful login. Android motion preferences are respected.

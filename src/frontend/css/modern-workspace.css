@@ -2167,3 +2167,43 @@ body #weeklyReportPreview {
 @media screen {
   #weeklyReportEmailBreakdown:has(.weekly-report-empty:only-child) { display: none; }
 }
+
+/* Annual review */
+#yearReviewWeekly { margin-left:auto; font-weight:600; }
+#yearReviewDialog {
+  width:min(820px,94vw); max-width:none; max-height:90dvh; padding:0; margin:auto;
+  border:1px solid var(--theme-border,#dde4ef); border-radius:20px;
+  background:var(--theme-surface,#fff); color:var(--theme-ink,#192747); box-shadow:0 24px 90px #0e1c3840;
+}
+#yearReviewDialog[open] { display:flex; flex-direction:column; }
+#yearReviewDialog::backdrop { background:#101e3c88; }
+#yearReviewDialog :is(header,footer,.year-review-summary) { display:flex; gap:12px; align-items:center; flex:none; }
+#yearReviewDialog header { background:#192747; padding:18px 22px; color:white; }
+#yearReviewDialog header :is(h2,p) { color:white; margin:0; }
+#yearReviewDialog header p { margin-top:5px; font-size:12px; }
+#yearReviewClose { margin-left:auto; flex:none; color:white; background:#ffffff15; font-size:22px; }
+.year-review-content { padding:18px 22px; overflow:auto; min-height:0; }
+.year-review-summary { justify-content:space-between; flex-wrap:wrap; font-size:13px; }
+.year-review-summary label { display:grid; gap:4px; }
+.year-review-summary>div { text-align:right; }
+#yearReviewNet { display:block; margin-top:4px; font-size:22px; overflow-wrap:anywhere; }
+#yearReviewStats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 24px; margin:16px 0 22px; }
+#yearReviewStats div { display:flex; justify-content:space-between; gap:8px; padding:9px 0; font-size:13px; border-bottom:1px solid var(--theme-border,#dde4ef); }
+#yearReviewStats dd { font-weight:700; margin:0; overflow-wrap:anywhere; }
+.year-review-table { overflow:auto; margin-top:10px; }
+#yearReviewMonths { width:100%; min-width:660px; table-layout:auto; font-size:12px; }
+#yearReviewMonths :is(td,th) { padding:8px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+#yearReviewMonths th:first-child { text-align:left; }
+#yearReviewDialog footer { padding:14px 20px; border-top:1px solid var(--theme-border,#dde4ef); justify-content:flex-end; flex-wrap:wrap; }
+#yearReviewLater[hidden] { display:none; }
+#yearReviewNotes, #yearReviewNotice { font-size:12px; line-height:1.55; }
+#yearReviewNotes { margin:12px 0 0; }
+#yearReviewNotice { margin-right:auto; }
+#yearReviewNotice:empty { display:none; }
+:root[data-theme="dark"] #yearReviewDialog { color:#f5f7ff; background:#192338; }
+@media(max-width:620px) {
+  #yearReviewStats { grid-template-columns:1fr; }
+  #yearReviewDialog header,.year-review-content,#yearReviewDialog footer { padding:14px; }
+  #yearReviewDialog footer .button { flex:1; white-space:normal; }
+  #yearReviewNet { font-size:18px; }
+}

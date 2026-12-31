@@ -14,7 +14,7 @@ final class WorkspaceChart extends View {
     private final double[] values;
     private final boolean donut, dark;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final int[] colors = {0xFF5368CD, 0xFF179982, 0xFFF4B860, 0xFFDB647F, 0xFF8B5CF6, 0xFFAC5866, 0xFF94A3B8};
+    private final int[] colors = {0xFF147EED, 0xFF219D63, 0xFFFF9F0A, 0xFFFF375F, 0xFFAF52DE, 0xFF787880, 0xFF94A3B8};
     WorkspaceChart(Context context, String[] labels, double[] values, boolean donut, boolean dark) {
         super(context); this.labels = labels; this.values = values; this.donut = donut; this.dark = dark;
         StringBuilder description = new StringBuilder();

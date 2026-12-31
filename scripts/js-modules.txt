@@ -39,6 +39,7 @@ pages/11-tools-page.js
 pages/11a-contract-template.js
 pages/11b-contract-maker.js
 pages/12-weekly-report.js
+pages/12a-year-review.js
 pages/14-wallet-page.js
 pages/15-news-page.js
 pages/16-social-trends-page.js

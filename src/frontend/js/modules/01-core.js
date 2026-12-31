@@ -629,7 +629,10 @@
 
   function setAuthenticated(value) {
     if (value) document.body.classList.add('authenticated');
-    else document.body.classList.remove('authenticated');
+    else {
+      document.body.classList.remove('authenticated');
+      if ($('#yearReviewDialog')?.open) $('#yearReviewDialog').close();
+    }
   }
 
   function supabaseConfigured() {
@@ -901,6 +904,7 @@
           showApplicationRejectionNotice(autoRejectedApplications);
         }
       }
+      scheduleYearReview();
       processDueApplyReminders();
       processDueInterviews();
       processDueDocumentEmailReminders();
@@ -966,6 +970,7 @@
       initializingUserId = null;
     }
     if (workspaceRenderFailed) return;
+    scheduleYearReview();
     if (startupMessage) {
       startupMessage.textContent = 'Restoring your workspace…';
       // Let recovered fields receive focus while the loader still covers the page.

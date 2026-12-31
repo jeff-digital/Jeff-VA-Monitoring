@@ -44,7 +44,9 @@ const activity = (token, method = 'GET', query = '') => worker.fetch(new Request
 try {
   assert.equal((await activity()).status, 401);
   assert.equal((await activity('invalid')).status, 401);
-  assert.equal((await login()).status, 400);
+  const rejected = await login();
+  assert.equal(rejected.status, 400);
+  assert.deepEqual(await rejected.json(), { code: 'invalid_credentials', error: 'Incorrect email or password.' });
   let result = await (await activity('owner')).json();
   assert.equal(result.events.length, 1);
   assert.equal(result.events[0].result, 'failed');

@@ -60,13 +60,17 @@ public final class MainActivity extends Activity {
     private boolean internetAvailable = true, workspaceVisible;
     private String taskSection = "To do", taskOrder = "Due date", clientTaskSection = "To do", listOrder = "Newest";
     private int accountGeneration;
+    private int reviewYear, exportYear;
+    private String exportOwner = "";
+    private Uri pendingReviewUri;
+    private YearReview exportReview;
     private String mailFolder = "Inbox", newsCategory = "all";
     private final ExecutorService images = Executors.newFixedThreadPool(3);
     private final okhttp3.OkHttpClient imageClient = new okhttp3.OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build();
     private final android.util.LruCache<String, Bitmap> imageCache = new android.util.LruCache<String, Bitmap>(12 * 1024) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount() / 1024; }
     };
-    private int background, surface, foreground, line, accent;
+    private int background, surface, foreground, line, accent, muted, control;
     private JSONArray news = new JSONArray(), chat = new JSONArray();
     private String newsError = "", assistantMode = "research", usageLabel = "";
     private boolean newsLoaded;
@@ -75,9 +79,14 @@ public final class MainActivity extends Activity {
     private WorkspaceLiveUpdates liveUpdates;
     private boolean foregroundActive, liveLoading, liveDirty;
     private final ReminderUpdateGate reminderGate = new ReminderUpdateGate();
-    private int mailVisibleLimit = 30;
+    private final ExecutorService mailWork = Executors.newSingleThreadExecutor();
+    private ListView mailList;
+    private int mailRequest;
+    private int mailPosition, mailOffset;
+    private final android.os.Handler mailHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingSearch;
     private final Runnable livePulse = new Runnable() {
-        @Override public void run() { reloadLiveWorkspace(); if (foregroundActive) liveHandler.postDelayed(this, 30000); }
+        @Override public void run() { reloadLiveWorkspace(); maybeReview(); if (foregroundActive) liveHandler.postDelayed(this, 30000); }
     };
     private final Runnable liveChanged = this::reloadLiveWorkspace;
     private interface Job<T> { T run() throws Exception; }
@@ -88,11 +97,13 @@ public final class MainActivity extends Activity {
     }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private void palette() {
-        background = Color.parseColor(dark ? "#0E1626" : "#F3F6FC");
-        surface = Color.parseColor(dark ? "#19253A" : "#FFFFFF");
-        foreground = Color.parseColor(dark ? "#FFFFFF" : "#182643");
-        line = Color.parseColor(dark ? "#30405B" : "#DFE6F2");
-        accent = Color.parseColor(dark ? "#A3B7FF" : "#4055BA");
+        background = dark ? 0xFF000000 : 0xFFF2F2F7;
+        surface = dark ? 0xFF1C1C1E : Color.WHITE;
+        foreground = dark ? Color.WHITE : 0xFF151518;
+        muted = dark ? 0xFFB9B9C1 : 0xFF606069;
+        control = dark ? 0xFF303034 : 0xFFE5E5EA;
+        line = dark ? 0xFF38383A : 0xFFDADAE0;
+        accent = dark ? 0xFF70B7FF : 0xFF0063CE;
     }
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -104,6 +115,11 @@ public final class MainActivity extends Activity {
         connectivity = new WorkspaceConnectivity(this, () -> runOnUiThread(this::connectionChanged));
         internetAvailable = connectivity.available();
         if (saved != null) { page = saved.getString("page", "Dashboard"); pendingUploadClient = saved.getString("uploadClient", ""); }
+        if (saved != null) {
+            reviewYear = saved.getInt("reviewYear");
+            exportYear = saved.getInt("exportYear");
+            exportOwner = saved.getString("exportOwner", "");
+        }
         if (page.equals("Career tools")) page = "Scripts";
         notificationDestination(getIntent());
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
@@ -125,12 +141,14 @@ public final class MainActivity extends Activity {
     @Override public void onResume() { super.onResume(); foregroundActive = true; if (connectivity != null) { connectivity.start(); connectionChanged(); } startLiveUpdates(); if (repository != null && !busy && page.equals("Settings") && (preview || repository.signedIn())) showWorkspace(); }
     @Override public void onStop() { foregroundActive = false; if (connectivity != null) connectivity.stop(); stopLiveUpdates(); super.onStop(); }
     private void notificationDestination(Intent intent) { String destination = intent.getStringExtra("notificationPage"); if ("Daily tasks".equals(destination) || "Subscriptions".equals(destination)) page = destination; }
-    @Override public void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); state.putString("page", page); state.putString("uploadClient", pendingUploadClient); }
+    @Override public void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); state.putString("page", page); state.putString("uploadClient", pendingUploadClient); state.putInt("reviewYear", reviewYear); state.putInt("exportYear", exportYear); state.putString("exportOwner", exportOwner); }
     @Override public void onDestroy() {
         stopLiveUpdates();
         if (connectivity != null) connectivity.stop();
         for (AlertDialog dialog : new HashSet<>(dialogs)) dialog.dismiss();
-        io.shutdownNow(); images.shutdownNow(); imageCache.evictAll(); super.onDestroy();
+        if (pendingSearch != null) mailHandler.removeCallbacks(pendingSearch);
+        mailRequest++;
+        mailWork.shutdownNow(); io.shutdownNow(); images.shutdownNow(); imageCache.evictAll(); super.onDestroy();
     }
     private interface Failed { void accept(Exception error); }
     private <T> void async(Job<T> job, Done<T> done, Failed failed) {
@@ -178,6 +196,10 @@ public final class MainActivity extends Activity {
         // Keep unfinished local drafts/calculations intact; navigation renders fresh data.
         if (page.equals("Cover letter") || page.equals("Salary") || page.equals("Assistant")) return;
         ScrollView scrolling = null; if (pullRefresh != null && pullRefresh.getChildCount() > 0 && pullRefresh.getChildAt(0) instanceof ScrollView) scrolling = (ScrollView) pullRefresh.getChildAt(0);
+        if (mailList != null && mailList.getChildCount() > 0) {
+            mailPosition = mailList.getFirstVisiblePosition();
+            mailOffset = mailList.getChildAt(0).getTop();
+        }
         int y = scrolling == null ? 0 : scrolling.getScrollY(); liveDirty = false; showWorkspace();
         if (pullRefresh != null && pullRefresh.getChildCount() > 0 && pullRefresh.getChildAt(0) instanceof ScrollView) { ScrollView restored = (ScrollView) pullRefresh.getChildAt(0); restored.post(() -> restored.scrollTo(0, y)); }
     }
@@ -216,6 +238,7 @@ public final class MainActivity extends Activity {
             case "Invoices": return R.drawable.ic_ui_invoices;
             case "Industry news": return R.drawable.ic_ui_news;
             case "Assistant": return R.drawable.ic_ui_assistant;
+            case "Year in Review":
             case "Weekly report": return R.drawable.ic_ui_report;
             case "Scripts": return R.drawable.ic_ui_scripts;
             case "Softcopy links": return R.drawable.ic_ui_links;
@@ -228,7 +251,26 @@ public final class MainActivity extends Activity {
         }
     }
     private ImageView icon(int resource, int size) { ImageView image = new ImageView(this); image.setImageResource(resource); image.setImageTintList(ColorStateList.valueOf(accent)); image.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size))); image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); return image; }
-    private FrameLayout iconTile(String name, int size) { FrameLayout tile = new FrameLayout(this); tile.setBackground(shape(dark ? 0xFF27395F : 0xFFEBEFFF, 12, false)); ImageView image = icon(pageIcon(name), 20); FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER); tile.addView(image, p); tile.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size))); return tile; }
+    private int categoryColor(String name) {
+        switch (name) {
+            case "Wallet": case "Salary": case "Invoices": return 0xFF13865D;
+            case "To apply": case "Subscriptions": return 0xFFC15B04;
+            case "Assistant": case "Templates": case "Scripts": return 0xFF8152CC;
+            case "Weekly report": case "Industry news": return 0xFFC13658;
+            case "Active clients": case "Account": return 0xFF007D91;
+            case "Settings": return 0xFF60606A;
+            default: return 0xFF0972DC;
+        }
+    }
+    private FrameLayout iconTile(String name, int size) {
+        FrameLayout tile = new FrameLayout(this);
+        tile.setBackground(shape(categoryColor(name), 10, false));
+        ImageView image = icon(pageIcon(name), 20);
+        image.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        tile.addView(image, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        tile.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return tile;
+    }
     private void navigationRow(LinearLayout parent, String name, String caption, Runnable action) {
         boolean grouped = "navigation-group".equals(parent.getTag()); LinearLayout panel = grouped ? column() : card(parent); if (grouped) { if (parent.getChildCount() > 0) { View divider = new View(this); divider.setBackgroundColor(line); LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, 1); dividerParams.leftMargin = dp(64); parent.addView(divider, dividerParams); } panel.setPadding(dp(14), dp(14), dp(14), dp(14)); parent.addView(panel); } LinearLayout content = row(); panel.addView(content); content.addView(iconTile(name, 36)); LinearLayout copy = column();
         addText(copy, name, 15, true); if (!caption.isEmpty()) addText(copy, caption, 12, false); LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1); textParams.leftMargin = dp(12); content.addView(copy, textParams); content.addView(icon(R.drawable.ic_ui_chevron_right, 16)); clickable(panel, action);
@@ -239,14 +281,14 @@ public final class MainActivity extends Activity {
         if (controls == null) { controls = row(); controls.setTag("list-controls"); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(16); parent.addView(controls, p); }
         boolean sort = caption.toLowerCase(Locale.ROOT).startsWith("sort"), active = !sort && !selected.equals("All");
         LinearLayout chip = row(); chip.setPadding(dp(14), 0, dp(12), 0); chip.setMinimumHeight(dp(48));
-        chip.setBackground(shape(active ? (dark ? 0xFF27395F : 0xFFEBEFFF) : surface, 12, false)); chip.addView(icon(sort ? R.drawable.ic_ui_sort : R.drawable.ic_ui_filter, 18));
+        chip.setBackground(shape(active ? (dark ? 0xFF18395B : 0xFFE5F1FF) : surface, 12, false)); chip.addView(icon(sort ? R.drawable.ic_ui_sort : R.drawable.ic_ui_filter, 18));
         TextView value = label(selected.equals("All") ? "All statuses" : selected, 13, true); value.setSingleLine(true); value.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams copy = new LinearLayout.LayoutParams(0, -2, 1); copy.leftMargin = dp(8); copy.rightMargin = dp(8); chip.addView(value, copy); chip.addView(icon(R.drawable.ic_ui_chevron_down, 14));
         chip.setContentDescription(caption + ": " + selected + ". Choose an option"); clickable(chip, () -> { hideKeyboard(); track(dialogBuilder().setTitle(caption).setSingleChoiceItems(options, Math.max(0, Arrays.asList(options).indexOf(selected)), (d, which) -> { d.dismiss(); callback.selected(options[which]); }).setNegativeButton("Cancel", null).create()); });
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(48), 1); if (controls.getChildCount() > 0) cp.leftMargin = dp(8); controls.addView(chip, cp);
     }
     private TextView label(String value, int size, boolean bold) {
-        TextView view = new TextView(this); view.setText(value); view.setTextSize(size >= 23 ? size : size >= 16 ? size - 1 : size); view.setTextColor(!bold && size <= 14 ? (dark ? 0xFFB4C3DA : 0xFF52627D) : foreground);
+        TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(!bold && size <= 14 ? muted : foreground);
         view.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         if (bold && size >= 17) { view.setTypeface(Typeface.DEFAULT_BOLD); view.setLetterSpacing(-.025f); }
         view.setIncludeFontPadding(false); view.setLineSpacing(dp(3), 1); return view;
@@ -256,10 +298,10 @@ public final class MainActivity extends Activity {
         params.bottomMargin = dp(6); parent.addView(view, params);
     }
     private Button button(String title, boolean primary, Runnable action) {
-        Button button = new Button(this); button.setText(title); button.setTextSize(13); button.setAllCaps(false);
-        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); button.setTextColor(primary ? Color.WHITE : foreground); button.setMinHeight(dp(48)); button.setMinimumHeight(dp(48));
+        Button button = new Button(this); button.setText(title); button.setTextSize(15); button.setStateListAnimator(null); button.setAllCaps(false);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); button.setTextColor(primary ? Color.WHITE : accent); button.setMinHeight(dp(48)); button.setMinimumHeight(dp(48));
         button.setPadding(dp(12), dp(6), dp(12), dp(6));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(primary ? (dark ? 0xFF435BC4 : 0xFF1B2B50) : surface, 13, !primary), null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(primary ? 0xFF0063CE : (dark ? control : 0xFFE7F1FF), 16, false), null));
         button.setOnClickListener(v -> action.run()); return button;
     }
     private void action(LinearLayout parent, String title, boolean primary, Runnable callback) {
@@ -268,10 +310,14 @@ public final class MainActivity extends Activity {
         params.bottomMargin = dp(8); parent.addView(button, params);
     }
     private LinearLayout card(LinearLayout parent) {
-        LinearLayout card = column(); card.setPadding(dp(16), dp(16), dp(16), dp(14)); card.setBackground(shape(surface, 17, true));
+        LinearLayout card = column(); card.setPadding(dp(16), dp(16), dp(16), dp(14)); card.setBackground(shape(surface, 20, false));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(12); parent.addView(card, params); return card;
     }
     private void base() {
+        if (pendingSearch != null) mailHandler.removeCallbacks(pendingSearch);
+        pendingSearch = null;
+        mailList = null;
+        mailRequest++;
         pullRefresh = null; workspaceVisible = false; palette(); root = column(); root.setBackgroundColor(background);
         getWindow().setStatusBarColor(background); getWindow().setNavigationBarColor(background);
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
@@ -320,9 +366,28 @@ public final class MainActivity extends Activity {
     private LinearLayout refreshableWorkspace() {
         pullRefresh = new androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this);
         pullRefresh.setColorSchemeColors(accent); pullRefresh.setProgressBackgroundColorSchemeColor(surface);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout content = column(); content.setPadding(dp(16), dp(8), dp(16), dp(20)); scroll.addView(content);
-        pullRefresh.addView(scroll); pullRefresh.setOnChildScrollUpCallback((parent, child) -> scroll.canScrollVertically(-1));
+        LinearLayout content = column();
+        content.setPadding(dp(16), dp(8), dp(16), dp(20));
+        if (page.equals("Email inbox")) {
+            mailList = new ListView(this);
+            mailList.setItemsCanFocus(true);
+            mailList.setDivider(new android.graphics.drawable.ColorDrawable(line));
+            mailList.setDividerHeight(1);
+            mailList.setHeaderDividersEnabled(false);
+            mailList.setFooterDividersEnabled(false);
+            mailList.setSelector(android.R.color.transparent);
+            mailList.setVerticalScrollBarEnabled(false);
+            content.setPadding(dp(16), dp(8), dp(16), 0);
+            mailList.addHeaderView(content, null, false);
+            pullRefresh.addView(mailList);
+        } else {
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.addView(content);
+            pullRefresh.addView(scroll);
+        }
+        pullRefresh.setOnChildScrollUpCallback((parent, child) -> child.canScrollVertically(-1));
         pullRefresh.setOnRefreshListener(this::refresh); root.addView(pullRefresh, new LinearLayout.LayoutParams(-1, 0, 1)); return content;
     }
     private void loading(String message) {
@@ -369,13 +434,13 @@ public final class MainActivity extends Activity {
     }
     private EditText input(LinearLayout parent, String title, String value, int type) {
         addText(parent, title, 13, true); EditText input = new EditText(this); input.setSingleLine(type != (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE));
-        input.setInputType(type); input.setTextColor(foreground); input.setHintTextColor(dark ? 0xFFCBD0DA : 0xFF53637D); input.setTextSize(14); input.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        input.setInputType(type); input.setTextColor(foreground); input.setHintTextColor(muted); input.setTextSize(16); input.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         input.setText(value); input.setPadding(dp(12), dp(12), dp(12), dp(12)); input.setMinHeight(dp(50));
         android.graphics.drawable.StateListDrawable field = new android.graphics.drawable.StateListDrawable();
         GradientDrawable focus = shape(surface, 12, true);
         focus.setStroke(dp(2), accent);
         field.addState(new int[]{android.R.attr.state_focused}, focus);
-        field.addState(new int[0], shape(surface, 12, true));
+        field.addState(new int[0], shape(dark ? control : 0xFFF2F2F7, 14, false));
         input.setBackground(field); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(16); parent.addView(input, params); return input;
     }
     private void showLogin(String error) {
@@ -386,7 +451,8 @@ public final class MainActivity extends Activity {
         scene.setBackgroundResource(R.drawable.workspace_mountains);
         LinearLayout content = card(scene);
         content.setPadding(dp(22), dp(24), dp(22), dp(12));
-        content.setElevation(dp(5));
+        content.setBackground(shape(surface, 28, false));
+        content.setElevation(dp(3));
         content.getLayoutParams().width = Math.min(dp(440), getResources().getDisplayMetrics().widthPixels - dp(40));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
@@ -406,10 +472,20 @@ public final class MainActivity extends Activity {
         EditText password = input(content, "Password", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         email.setHint("Email address");
         password.setHint("Password");
+        android.widget.CheckBox reveal = new android.widget.CheckBox(this);
+        reveal.setText("Show password");
+        reveal.setTextColor(foreground);
+        reveal.setMinHeight(dp(48));
+        reveal.setOnCheckedChangeListener((view, checked) -> {
+            int cursor = password.getSelectionStart();
+            password.setTransformationMethod(checked ? null : android.text.method.PasswordTransformationMethod.getInstance());
+            if (cursor >= 0) password.setSelection(cursor);
+        });
+        content.addView(reveal);
         password.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         Button signIn = button("Sign in", true, () -> {
             if (busy) return;
-            if (email.length() == 0) { email.setError("Enter your email"); email.requestFocus(); return; }
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email.getText().toString().trim()).matches()) { email.setError("Enter a valid email address"); email.requestFocus(); return; }
             if (password.length() == 0) { password.setError("Enter your password"); password.requestFocus(); return; }
             busy = true; hideKeyboard(); loading("Signing in…");
             String address = email.getText().toString().trim(), secret = password.getText().toString(); password.setText("");
@@ -444,7 +520,7 @@ public final class MainActivity extends Activity {
         if (busy) return; busy = true; loading("Finishing Google sign-in…");
         async(() -> { repository.finishGoogleLogin(uri); return repository.load(); }, result -> { page = "Dashboard"; signedIn(result); }, error -> showLogin(error.getMessage()));
     }
-    private void resetAccountViews() { stopLiveUpdates(); accountGeneration++; liveDirty = false; reminderGate.reset(); mailVisibleLimit = 30; imageCache.evictAll(); chat = new JSONArray(); news = new JSONArray(); newsLoaded = false; newsError = ""; usageLabel = ""; query = ""; closeDialogs(); }
+    private void resetAccountViews() { stopLiveUpdates(); accountGeneration++; clearReviewExport(); reviewYear = 0; liveDirty = false; reminderGate.reset(); mailFolder = "Inbox"; mailPosition = mailOffset = 0; imageCache.evictAll(); chat = new JSONArray(); news = new JSONArray(); newsLoaded = false; newsError = ""; usageLabel = ""; query = ""; closeDialogs(); }
     private void hideKeyboard() { View focused = getCurrentFocus(); if (focused != null) ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focused.getWindowToken(), 0); }
     private void openExternal(String url) {
         try {
@@ -458,12 +534,25 @@ public final class MainActivity extends Activity {
         liveDirty = false; startLiveUpdates();
         queueReminderUpdate();
         base(); workspaceVisible = true; toolbar = row(); toolbar.setPadding(dp(18), dp(12), dp(18), dp(12));
-        toolbar.setBackgroundColor(surface);
-        // Page identity lives in the large title; icons remain on navigation and actions.
-        LinearLayout titles = column(); TextView brand = label("JEFF VA", 10, true); brand.setLetterSpacing(.15f); brand.setTextColor(accent); titles.addView(brand); TextView pageTitle = label(page, 24, true); pageTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD)); pageTitle.setLetterSpacing(-.025f); pageTitle.setPadding(0, dp(6), 0, 0); if (Build.VERSION.SDK_INT >= 28) pageTitle.setAccessibilityHeading(true); titles.addView(pageTitle);
+        toolbar.setBackgroundColor(background);
+        LinearLayout titles = column();
+        String heading = page.equals("More") ? "All tools" : page.equals("Email inbox") ? "Mail" : page;
+        TextView pageTitle = label(heading, 30, true);
+        pageTitle.setLetterSpacing(-.035f);
+        if (Build.VERSION.SDK_INT >= 28) pageTitle.setAccessibilityHeading(true);
+        titles.addView(pageTitle);
         toolbar.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         String addLabel = addActionLabel();
-        if (!addLabel.isEmpty()) { Button add = button("+", true, this::addFromHeader); add.setTextSize(26); add.setContentDescription(addLabel); toolbar.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48))); }
+        if (!addLabel.isEmpty()) { Button add = button("+", true, this::addFromHeader); add.setTextSize(26); add.setPadding(0, 0, 0, 0); add.setBackground(shape(0xFF0063CE, 24, false)); add.setContentDescription(addLabel); toolbar.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48))); }
+        if (page.equals("Email inbox")) {
+            ImageButton composeButton = new ImageButton(this);
+            composeButton.setImageResource(R.drawable.ic_ui_edit);
+            composeButton.setImageTintList(ColorStateList.valueOf(accent));
+            composeButton.setBackground(shape(surface, 24, false));
+            composeButton.setContentDescription("Compose email");
+            clickable(composeButton, () -> compose("", ""));
+            toolbar.addView(composeButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
         root.addView(toolbar); body = refreshableWorkspace();
         updateConnectionNotice();
         try {
@@ -480,6 +569,7 @@ public final class MainActivity extends Activity {
                 case "Invoices": invoices(); break;
                 case "Industry news": news(); break;
                 case "Assistant": assistant(); break;
+                case "Year in Review": yearReviewPage(); break;
                 case "Weekly report": weekly(); break;
                 case "Scripts": tools("scripts"); break;
                 case "Softcopy links": tools("workLinks"); break;
@@ -491,17 +581,19 @@ public final class MainActivity extends Activity {
                 default: more();
             }
         } catch (Exception error) { problem(error.getMessage()); }
-        navigation = row(); navigation.setPadding(dp(8), dp(8), dp(8), dp(10)); navigation.setBackgroundColor(surface); View navLine = new View(this); navLine.setBackgroundColor(line); root.addView(navLine, new LinearLayout.LayoutParams(-1, 1));
+        navigation = row(); navigation.setPadding(dp(4), dp(5), dp(4), dp(5)); navigation.setBackgroundColor(surface); View navLine = new View(this); navLine.setBackgroundColor(line); root.addView(navLine, new LinearLayout.LayoutParams(-1, 1));
         String[] names = {"Dashboard", "Daily tasks", "Applications", "Active clients", "Email inbox", "More"}; String[] labels = {"Home", "Tasks", "Leads", "Clients", "Inbox", "More"};
         int[] icons = {R.drawable.ic_ui_home, R.drawable.ic_ui_tasks, R.drawable.ic_ui_apply, R.drawable.ic_ui_clients, R.drawable.ic_ui_inbox, R.drawable.ic_ui_more};
         for (int i = 0; i < names.length; i++) {
             final String name = names[i]; LinearLayout item = column(); item.setGravity(Gravity.CENTER); item.setPadding(dp(3), dp(7), dp(3), dp(7));
-            ImageView icon = new ImageView(this); icon.setImageResource(icons[i]); icon.setImageTintList(ColorStateList.valueOf(dark ? Color.WHITE : 0xFF53637D)); item.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
-            TextView title = label(labels[i], 11, true); title.setGravity(Gravity.CENTER); title.setTextColor(dark ? Color.WHITE : 0xFF53637D); title.setPadding(0, dp(4), 0, 0); title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END); item.setContentDescription(name); item.addView(title);
-            if (name.equals(page) || (i == names.length - 1 && !Arrays.asList(names).contains(page))) { icon.setImageTintList(ColorStateList.valueOf(accent)); title.setTextColor(accent); item.setSelected(true); item.setBackground(shape(dark ? 0xFF27395F : 0xFFEBEFFF, 15, false)); }
+            ImageView icon = new ImageView(this); icon.setImageResource(icons[i]); icon.setImageTintList(ColorStateList.valueOf(muted)); item.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            TextView title = label(labels[i], 11, true); title.setGravity(Gravity.CENTER); title.setTextColor(muted); title.setPadding(0, dp(4), 0, 0); title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END); item.setContentDescription(name); item.addView(title);
+            if (name.equals(page) || (i == names.length - 1 && !Arrays.asList(names).contains(page))) { icon.setImageTintList(ColorStateList.valueOf(accent)); title.setTextColor(accent); item.setSelected(true); item.setBackground(shape(dark ? 0xFF1B3046 : 0xFFE8F2FF, 22, false)); }
             clickable(item, () -> navigate(name)); navigation.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(navigation);
+        if (pendingReviewUri != null) finishReviewExport();
+        root.postDelayed(this::maybeReview, 1250);
         if (revealNextPage) {
             revealNextPage = false;
             if (WorkspaceMotion.enabled(this)) {
@@ -582,7 +674,7 @@ public final class MainActivity extends Activity {
         if (open != null) { content.addView(icon(R.drawable.ic_ui_chevron_right, 16)); clickable(card, open); card.setContentDescription(display(item) + ". Open details"); }
     }
     private FrameLayout profileAvatar(JSONObject item, int size) {
-        FrameLayout avatar = new FrameLayout(this); avatar.setBackground(shape(dark ? 0xFF27395F : 0xFFEBEFFF, size / 2, false)); avatar.setClipToOutline(true);
+        FrameLayout avatar = new FrameLayout(this); avatar.setBackground(shape(dark ? 0xFF18395B : 0xFFE5F1FF, size / 2, false)); avatar.setClipToOutline(true);
         String name = display(item); String[] parts = name.trim().split("\\s+");
         String initials = parts.length > 1 ? parts[0].substring(0, 1) + parts[parts.length - 1].substring(0, 1) : name.substring(0, Math.min(2, name.length()));
         TextView fallback = label(initials.toUpperCase(Locale.getDefault()), size > 48 ? 22 : 15, true); fallback.setTextColor(accent); fallback.setGravity(Gravity.CENTER); avatar.addView(fallback, new FrameLayout.LayoutParams(-1, -1));
@@ -620,8 +712,11 @@ public final class MainActivity extends Activity {
         boolean due = !client && WorkspaceModel.followUpDue(item, WorkspaceModel.today());
         String date = text(item, client ? "contractEndDate" : due ? "followUpDate" : "appliedDate");
         TextView badge = label(status.isEmpty() ? "Application" : status, 12, true);
-        badge.setTextColor(accent);
-        badge.setBackground(shape(dark ? 0xFF27395F : 0xFFEBEFFF, 9, false));
+        boolean active = "Active".equals(status) || "Offer".equals(status);
+        boolean ended = "Contract ended".equals(status) || "Rejected".equals(status);
+        badge.setTextColor(active ? (dark ? 0xFF83EDAC : 0xFF126538) : ended ? muted : accent);
+        badge.setBackground(shape(active ? (dark ? 0xFF123D29 : 0xFFDCF8E6) : ended ? control :
+            (dark ? 0xFF18395B : 0xFFE5F1FF), 20, false));
         badge.setPadding(dp(10), dp(5), dp(10), dp(5));
         LinearLayout footer = row();
         footer.setPadding(0, dp(12), 0, 0);
@@ -645,17 +740,24 @@ public final class MainActivity extends Activity {
     }
     private void featureCard(String title, String detail) {
         LinearLayout panel = card(body);
-        GradientDrawable banner = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF182643, 0xFF364F90});
-        banner.setCornerRadius(dp(18));
+        GradientDrawable banner = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            page.equals("Wallet") ? new int[]{0xFF123B39, 0xFF00675A} : new int[]{0xFF182E62, 0xFF0754B1});
+        banner.setCornerRadius(dp(22));
         panel.setBackground(banner);
-        panel.setPadding(dp(18), dp(18), dp(18), dp(18));
-        TextView heading = label(title, 21, true);
+        panel.setPadding(dp(20), dp(18), dp(20), dp(18));
+        LinearLayout top = row();
+        TextView caption = label(detail, 13, true);
+        caption.setTextColor(0xFFE4F1FF);
+        top.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView symbol = icon(pageIcon(page.equals("Dashboard") ?
+            (clientDashboard ? "Active clients" : "Applications") : page), 22);
+        symbol.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        top.addView(symbol);
+        panel.addView(top);
+        TextView heading = label(title, page.equals("Wallet") ? 28 : 23, true);
+        heading.setPadding(0, dp(8), 0, 0);
         heading.setTextColor(Color.WHITE);
         panel.addView(heading);
-        TextView caption = label(detail, 13, false);
-        caption.setTextColor(0xFFD7E3FF);
-        caption.setPadding(0, dp(6), 0, 0);
-        panel.addView(caption);
     }
     private void metricRow(LinearLayout panel, String title, String value, int iconId) {
         LinearLayout metric = row();
@@ -676,7 +778,10 @@ public final class MainActivity extends Activity {
         LinearLayout item = column();
         item.setGravity(Gravity.CENTER);
         item.setPadding(dp(3), dp(10), dp(3), dp(10));
-        item.addView(icon(resource, 20));
+        ImageView glyph = icon(resource, 22);
+        glyph.setPadding(dp(11), dp(11), dp(11), dp(11));
+        glyph.setBackground(shape(surface, 22, false));
+        item.addView(glyph, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView caption = label(title, 12, true);
         caption.setGravity(Gravity.CENTER);
         caption.setPadding(0, dp(6), 0, 0);
@@ -686,7 +791,7 @@ public final class MainActivity extends Activity {
     }
     private void dashboardActions() {
         LinearLayout bar = row();
-        bar.setBackground(shape(surface, 16, true));
+        bar.setGravity(Gravity.TOP);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(12);
         body.addView(bar, p);
@@ -720,7 +825,7 @@ public final class MainActivity extends Activity {
         segments(body, new String[]{"Application", "Client"}, clientDashboard ? "Client" : "Application", choice -> {
             clientDashboard = choice.equals("Client"); preferences.edit().putBoolean("clientDashboard", clientDashboard).apply(); showWorkspace();
         });
-        featureCard(clientDashboard ? "Client dashboard" : "Application dashboard",
+        featureCard(clientDashboard ? "Client overview" : "Job search overview",
             new java.text.SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(new Date()));
         dashboardActions();
         List<JSONObject> applications = records("applications"); String today = WorkspaceModel.today();
@@ -781,12 +886,12 @@ public final class MainActivity extends Activity {
     private interface Choice { void selected(String value); }
     private void segments(LinearLayout parent, String[] options, String selected, Choice callback) {
         HorizontalScrollView scroll = new HorizontalScrollView(this); scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout bar = row(); bar.setPadding(dp(4), dp(4), dp(4), dp(4)); bar.setBackground(shape(surface, 15, true)); scroll.setFillViewport(true);
+        LinearLayout bar = row(); bar.setPadding(dp(4), dp(4), dp(4), dp(4)); bar.setBackground(shape(control, 16, false)); scroll.setFillViewport(true);
         for (String option : options) {
             String caption = option.equals("all") ? "All news" : option.equals("ai-tools") ? "AI tools" : option.equals("virtual-assistants") ? "Virtual assistants" : option.equals("automation") ? "Automation" : option.equals("web") ? "Web" : option;
             TextView tab = label(caption, 13, true); tab.setGravity(Gravity.CENTER); tab.setMinHeight(dp(48)); tab.setPadding(dp(options.length >= 4 ? 8 : 14), dp(8), dp(options.length >= 4 ? 8 : 14), dp(8));
-            if (option.equals(selected)) { tab.setBackground(shape(dark ? 0xFF4259BD : 0xFF1B2B50, 11, false)); tab.setTextColor(Color.WHITE); }
-            tab.setSelected(option.equals(selected)); clickable(tab, () -> callback.selected(option)); if (options.length <= 3) bar.addView(tab, new LinearLayout.LayoutParams(0, -2, 1)); else bar.addView(tab);
+            if (option.equals(selected)) { tab.setBackground(shape(dark ? 0xFF55555B : Color.WHITE, 12, false)); tab.setTextColor(foreground); tab.setElevation(dp(1)); }
+            tab.setSelected(option.equals(selected)); clickable(tab, () -> callback.selected(option)); if (options.length <= 3) bar.addView(tab, new LinearLayout.LayoutParams(0, -2, 1)); else bar.addView(tab, new LinearLayout.LayoutParams(-2, -2, 1));
         }
         scroll.addView(bar); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(12); parent.addView(scroll, params);
     }
@@ -815,8 +920,9 @@ public final class MainActivity extends Activity {
         panel.addView(new WorkspaceChart(this, labels, values, donut, dark), new LinearLayout.LayoutParams(-1, dp(donut ? 196 : 180)));
     }
     private void stat(LinearLayout parent, String title, long number, String destination) {
-        LinearLayout card = column(); card.setPadding(dp(16), dp(16), dp(16), dp(16)); card.setBackground(shape(surface, 17, true));
+        LinearLayout card = column(); card.setPadding(dp(16), dp(16), dp(16), dp(16)); card.setBackground(shape(surface, 20, false));
         TextView caption = label(title, 13, true);
+        caption.setTextColor(muted);
         card.addView(caption);
         LinearLayout metric = row();
         metric.setPadding(0, dp(10), 0, 0);
@@ -824,6 +930,7 @@ public final class MainActivity extends Activity {
         String symbol = title.contains("today") ? "Daily tasks" : title.startsWith("Follow") ? "Email inbox" : destination;
         FrameLayout mark = iconTile(symbol, 32);
         if (title.startsWith("Interview") || title.startsWith("Ending")) ((ImageView) mark.getChildAt(0)).setImageResource(R.drawable.ic_ui_calendar);
+        if (title.startsWith("Interview") || title.startsWith("Ending")) mark.setBackground(shape(0xFFC15B04, 10, false));
         metric.addView(mark);
         card.addView(metric);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
@@ -842,14 +949,45 @@ public final class MainActivity extends Activity {
     }
     private void more() {
         accountSummary(body, true);
-        String[][] groups = {{"Workspace", "To apply", "Industry news", "Assistant", "Weekly report"}, {"Finance", "Wallet", "Subscriptions", "Invoices", "Salary"}, {"Documents & writing", "Cover letter", "Scripts", "Softcopy links", "Documents", "Templates"}, {"Your account", "Account", "Settings"}};
-        for (String[] group : groups) { heading(group[0]); LinearLayout section = card(body); section.setTag("navigation-group"); section.setPadding(0, 0, 0, 0); section.setClipToOutline(true); for (int i = 1; i < group.length; i++) { final String name = group[i]; navigationRow(section, name, pageDescription(name), () -> navigate(name)); } }
+        String[][] groups = {{"Workspace", "To apply", "Industry news", "Assistant", "Weekly report", "Year in Review"}, {"Finance", "Wallet", "Subscriptions", "Invoices", "Salary"}, {"Documents & writing", "Cover letter", "Scripts", "Softcopy links", "Documents", "Templates"}, {"Your account", "Account", "Settings"}};
+        searchable("Find a tool or feature", (target, term) -> {
+            if (!term.isEmpty()) {
+                for (String main : new String[]{"Dashboard", "Applications", "Active clients", "Daily tasks", "Email inbox"}) {
+                    if ((main + " " + pageDescription(main)).toLowerCase(Locale.ROOT).contains(term))
+                        navigationRow(target, main, pageDescription(main), () -> navigate(main));
+                }
+            }
+            for (String[] group : groups) {
+                LinearLayout section = null;
+                for (int i = 1; i < group.length; i++) {
+                    String name = group[i];
+                    if (!(group[0] + " " + name + " " + pageDescription(name)).toLowerCase(Locale.ROOT).contains(term)) continue;
+                    if (section == null) {
+                        TextView header = label(group[0], 18, true);
+                        header.setPadding(dp(4), dp(10), 0, dp(10));
+                        target.addView(header);
+                        section = card(target);
+                        section.setTag("navigation-group");
+                        section.setPadding(0, 0, 0, 0);
+                        section.setClipToOutline(true);
+                    }
+                    navigationRow(section, name, pageDescription(name), () -> navigate(name));
+                }
+            }
+            if (target.getChildCount() == 0) addText(target, "No matching tools. Try another search.", 15, false);
+        });
     }
     private String pageDescription(String name) {
         switch(name) {
+            case "Dashboard": return "Home, pipeline and client overview";
+            case "Applications": return "Leads, interviews and follow-ups";
+            case "Active clients": return "Contracts, client tasks and hours";
+            case "Daily tasks": return "To do and completed work";
+            case "Email inbox": return "Mail, Gmail, compose and reply";
             case "To apply": return "Upcoming opportunities and reminders";
             case "Industry news": return "Latest stories and industry updates";
             case "Assistant": return "Research and practical answers";
+            case "Year in Review": return "Yearly activity, finances and PDF download";
             case "Weekly report": return "Applications, completed work and hours";
             case "Wallet": return "Balances and transactions";
             case "Subscriptions": return "Paid accounts and renewal dates";
@@ -861,7 +999,8 @@ public final class MainActivity extends Activity {
             case "Documents": return "Your personal and client files";
             case "Templates": return "Saved email templates";
             case "Account": return "Profile, sign-in and connections";
-            default: return "Appearance, notifications and app settings";
+            case "Settings": return "Appearance, notifications and app settings";
+            default: return "";
         }
     }
     private static final class Field {
@@ -981,10 +1120,10 @@ public final class MainActivity extends Activity {
     }
     private interface RenderRecords { void render(LinearLayout target, String query); }
     private void searchable(String hint, RenderRecords render) {
-        LinearLayout searchBar = row(); searchBar.setPadding(dp(16), 0, 0, 0); searchBar.setMinimumHeight(dp(52)); searchBar.setBackground(shape(dark ? 0xFF23314A : 0xFFF1F4FA, 12, false)); searchBar.addView(icon(R.drawable.ic_ui_search, 20));
-        EditText search = new EditText(this); search.setSingleLine(true); search.setTextSize(14); search.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); search.setTextColor(foreground); search.setHintTextColor(dark ? 0xFFCBD0DA : 0xFF53637D); search.setHint(hint); search.setContentDescription("Search " + page.toLowerCase(Locale.ROOT)); search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH); search.setBackgroundColor(Color.TRANSPARENT); search.setPadding(dp(12), dp(10), dp(8), dp(10)); search.setText(query); searchBar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton clear = new ImageButton(this); clear.setImageResource(R.drawable.ic_ui_close); clear.setImageTintList(ColorStateList.valueOf(dark ? Color.WHITE : 0xFF53637D)); clear.setContentDescription("Clear search"); clear.setPadding(dp(14), dp(14), dp(14), dp(14)); clear.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(Color.TRANSPARENT, 24, false), null)); clear.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE); clear.setOnClickListener(v -> { search.setText(""); search.requestFocus(); }); searchBar.addView(clear, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        search.setOnFocusChangeListener((v, focused) -> { GradientDrawable fill = shape(dark ? 0xFF23314A : 0xFFF1F4FA, 12, false); if (focused) fill.setStroke(dp(2), accent); searchBar.setBackground(fill); if (!focused) liveHandler.post(this::renderLiveWorkspace); });
+        LinearLayout searchBar = row(); searchBar.setPadding(dp(16), 0, 0, 0); searchBar.setMinimumHeight(dp(52)); searchBar.setBackground(shape(control, 12, false)); searchBar.addView(icon(R.drawable.ic_ui_search, 20));
+        EditText search = new EditText(this); search.setSingleLine(true); search.setTextSize(16); search.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); search.setTextColor(foreground); search.setHintTextColor(muted); search.setHint(hint); search.setContentDescription("Search " + page.toLowerCase(Locale.ROOT)); search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH); search.setBackgroundColor(Color.TRANSPARENT); search.setPadding(dp(12), dp(10), dp(8), dp(10)); search.setText(query); searchBar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageButton clear = new ImageButton(this); clear.setImageResource(R.drawable.ic_ui_close); clear.setImageTintList(ColorStateList.valueOf(muted)); clear.setContentDescription("Clear search"); clear.setPadding(dp(14), dp(14), dp(14), dp(14)); clear.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(Color.TRANSPARENT, 24, false), null)); clear.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE); clear.setOnClickListener(v -> { search.setText(""); search.requestFocus(); }); searchBar.addView(clear, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        search.setOnFocusChangeListener((v, focused) -> { GradientDrawable fill = shape(control, 12, false); if (focused) fill.setStroke(dp(2), accent); searchBar.setBackground(fill); if (!focused) liveHandler.post(this::renderLiveWorkspace); });
         search.setOnEditorActionListener((v, action, event) -> { if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { hideKeyboard(); search.clearFocus(); return true; } return false; });
         int searchIndex = body.getChildCount(); if (searchIndex > 0 && "list-controls".equals(body.getChildAt(searchIndex - 1).getTag())) searchIndex--;
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2); searchParams.bottomMargin = dp(10); body.addView(searchBar, searchIndex, searchParams);
@@ -992,7 +1131,7 @@ public final class MainActivity extends Activity {
         render.render(results, query.toLowerCase(Locale.ROOT));
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            public void onTextChanged(CharSequence s, int start, int before, int count) { query = s.toString(); if (page.equals("Email inbox")) mailVisibleLimit = 30; clear.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE); results.removeAllViews(); render.render(results, query.toLowerCase(Locale.ROOT)); }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { query = s.toString(); clear.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE); results.removeAllViews(); render.render(results, query.toLowerCase(Locale.ROOT)); }
             public void afterTextChanged(Editable e) { }
         });
     }
@@ -1025,8 +1164,8 @@ public final class MainActivity extends Activity {
     private LinearLayout detailsContent(JSONObject item, String... fields) {
         LinearLayout content = column(); content.setPadding(0, 0, 0, dp(8));
         for (String field : fields) if (!text(item, field).isEmpty()) {
-            LinearLayout fieldRow = column(); fieldRow.setPadding(dp(14), dp(10), dp(14), dp(10)); fieldRow.setBackground(shape(dark ? 0xFF23314A : 0xFFF7F8FB, 12, false));
-            String title = field.replaceAll("([A-Z])", " $1"); TextView caption = label(title.substring(0, 1).toUpperCase(Locale.US) + title.substring(1), 12, true); caption.setTextColor(dark ? Color.WHITE : 0xFF53637D); fieldRow.addView(caption);
+            LinearLayout fieldRow = column(); fieldRow.setPadding(dp(14), dp(10), dp(14), dp(10)); fieldRow.setBackground(shape(dark ? control : 0xFFF5F5F8, 12, false));
+            String title = field.replaceAll("([A-Z])", " $1"); TextView caption = label(title.substring(0, 1).toUpperCase(Locale.US) + title.substring(1), 12, true); caption.setTextColor(muted); fieldRow.addView(caption);
             TextView value = label(text(item, field), 14, false); value.setTextIsSelectable(true); value.setPadding(0, dp(4), 0, 0); fieldRow.addView(value);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(8); content.addView(fieldRow, params);
         }
@@ -1298,9 +1437,118 @@ public final class MainActivity extends Activity {
         metricRow(card, "Tasks completed", String.valueOf(completed), R.drawable.ic_ui_tasks);
         metricRow(card, "Hours logged", String.format(Locale.US, "%.1f", hours), R.drawable.ic_ui_clock);
         chart("Application activity", "Last seven days", dayLabels(), applicationTrend(), false);
+        action(body, "Year in Review", false, () -> navigate("Year in Review"));
         final String report = "Jeff VA · Weekly report\n" + first + " – " + WorkspaceModel.today() + "\nApplications: " + applications + "\nTasks completed: " + completed + "\nHours logged: " + String.format(Locale.US, "%.1f", hours);
         action(body, "Share weekly report", true, () -> { Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report); startActivity(Intent.createChooser(share, "Share report")); });
     }
+    private int currentYear() { return Calendar.getInstance().get(Calendar.YEAR); }
+    private String reviewKey(int year) { return "year-review:" + text(accountUser(), "id") + ":" + year; }
+
+    private void maybeReview() {
+        if (!foregroundActive || !workspaceVisible || preview || busy || offline || !dialogs.isEmpty()
+                || !page.equals("Dashboard") || !repository.signedIn() || text(accountUser(),"id").isEmpty()) return;
+        int year = currentYear() - 1;
+        String key = reviewKey(year);
+        if (preferences.getLong(key, 0) > System.currentTimeMillis()) return;
+        LinearLayout content = column();
+        addText(content, "Your " + year + " Year in Review is ready", 20, true);
+        addText(content, "See your applications, clients, completed work and finances by month. You can return anytime from More.", 15, false);
+        action(content, "View report", false, () -> {
+            closeDialogs();
+            reviewYear = year;
+            navigate("Year in Review");
+        });
+        AlertDialog prompt = dialogBuilder().setTitle("Year in Review").setIcon(R.drawable.ic_ui_report).setView(content)
+            .setNegativeButton("Remind me later", (dialog, which) ->
+                preferences.edit().putLong(key, System.currentTimeMillis() + 86400000L).apply())
+            .setPositiveButton("Download PDF", (dialog, which) -> chooseReviewFile(year, null)).create();
+        track(prompt);
+        preferences.edit().putLong(key, Long.MAX_VALUE).apply();
+    }
+
+    private void yearReviewPage() {
+        int now = currentYear();
+        if (reviewYear < 1900 || reviewYear > now) reviewYear = now - 1;
+        int year = reviewYear;
+        String[] years = new String[now - 1899];
+        for (int i = 0; i < years.length; i++) years[i] = String.valueOf(now-i);
+        choiceRow(body, "Report year", String.valueOf(year), years, value -> {
+            reviewYear = Integer.parseInt(value);
+            showWorkspace();
+        });
+        LinearLayout target = body;
+        JSONObject snapshot = data;
+        TextView progress = label("Preparing report…", 15, false);
+        target.addView(progress);
+        async(() -> new YearReview(snapshot, year, WorkspaceModel.today()), review -> {
+            if (target != body || !workspaceVisible) return;
+            target.removeView(progress);
+            featureCard("PHP " + review.format(0, YearReview.Metric.NET), "Net earnings through " + review.end);
+            action(target, "Download PDF", true, () -> chooseReviewFile(year, review));
+            double[] counts = new double[review.months];
+            for (int i=0; i<counts.length; i++) counts[i] = review.get(i+1, YearReview.Metric.APPLICATIONS);
+            heading("Applications by month");
+            LinearLayout chartPanel = card(target);
+            chartPanel.addView(new WorkspaceChart(this, Arrays.copyOf(YearReview.MONTHS, counts.length), counts, false, dark),
+                new LinearLayout.LayoutParams(-1, dp(170)));
+            heading("Yearly totals");
+            LinearLayout totals = card(target);
+            for (YearReview.Metric metric : YearReview.Metric.values()) {
+                LinearLayout line = row();
+                line.setPadding(0, dp(7), 0, dp(7));
+                line.addView(label(metric.title, 14, false), new LinearLayout.LayoutParams(0, -2, 1));
+                boolean money = metric.ordinal() >= YearReview.Metric.INCOME.ordinal();
+                TextView number = label((money ? "PHP " : "") + review.format(0,metric),14,true);
+                number.setMaxWidth(dp(160));
+                line.addView(number);
+                totals.addView(line);
+            }
+            addText(target, "Based on saved records and current outcomes. Salary includes invoices with recorded PHP payments. Unpaid items and opening balances are excluded from net.", 13, false);
+            heading("Monthly breakdown");
+            for (int month=1; month<=review.months; month++) {
+                LinearLayout summary = card(target);
+                addText(summary, YearReview.MONTHS[month-1] + "   ·   PHP " + review.format(month,YearReview.Metric.NET) + " net", 16, true);
+                addText(summary, review.format(month,YearReview.Metric.APPLICATIONS) + " applications   ·   " + review.tasks(month)
+                    + " tasks   ·   " + review.format(month,YearReview.Metric.HOURS) + " hours",14,false);
+            }
+        }, failure -> { if (target == body) progress.setText("Unable to prepare the report. Pull down to retry."); });
+    }
+
+    private void chooseReviewFile(int year, YearReview review) {
+        exportReview = review;
+        exportYear = year;
+        exportOwner = text(accountUser(), "id");
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE, "Jeff-VA-Year-in-Review-" + year + ".pdf");
+        try { startActivityForResult(intent, 42); }
+        catch (android.content.ActivityNotFoundException missing) { clearReviewExport(); problem("No document picker is available."); }
+    }
+
+    private void clearReviewExport() {
+        exportReview = null; exportYear = 0; exportOwner = ""; pendingReviewUri = null;
+    }
+
+    private void finishReviewExport() {
+        int year = exportYear, generation = accountGeneration;
+        Uri uri = pendingReviewUri;
+        YearReview selected = exportReview;
+        String owner = exportOwner;
+        clearReviewExport();
+        if (year < 1900 || !owner.equals(text(accountUser(), "id")) || !"content".equals(uri.getScheme())) {
+            problem("Please select the report and save location again."); return;
+        }
+        JSONObject snapshot = data;
+        async(() -> {
+            YearReview report = selected != null ? selected : new YearReview(snapshot, year, WorkspaceModel.today());
+            try (java.io.OutputStream output = getContentResolver().openOutputStream(uri,"wt")) {
+                if (output == null) throw new java.io.IOException();
+                YearReviewPdf.write(this, report, output);
+            }
+            return year;
+        }, saved -> { if (generation == accountGeneration) toast(saved + " PDF saved"); },
+           error -> { if (generation == accountGeneration) problem("Could not save the PDF. Try another folder."); });
+    }
+
     private JSONObject accountUser() {
         if (!preview) return repository.accountProfile();
         try { return json("email", "jeff@example.com", "user_metadata", json("full_name", "Jeff VA", "name", "Jeff VA"), "app_metadata", json("provider", "google")); } catch (Exception ignored) { return new JSONObject(); }
@@ -1431,6 +1679,12 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent intent) {
         super.onActivityResult(request, result, intent);
+        if (request == 42) {
+            if (result != RESULT_OK || intent == null || intent.getData() == null) { clearReviewExport(); return; }
+            pendingReviewUri = intent.getData();
+            if (workspaceVisible) finishReviewExport();
+            return;
+        }
         if (request != 41 || result != RESULT_OK || intent == null || intent.getData() == null) return;
         if (!mayEdit()) return;
         Uri uri = intent.getData(); String clientId = pendingUploadClient; pendingUploadClient = ""; busy = true; toast("Uploading document…");
@@ -1496,7 +1750,7 @@ public final class MainActivity extends Activity {
         dialog.setOnDismissListener(d -> { dialogs.remove(dialog); renderer.close(); try { descriptor.close(); } catch (Exception ignored) { } if (bitmap[0] != null) bitmap[0].recycle(); }); render.run();
     }
     private void inbox() {
-        segments(body, new String[]{"Inbox", "Sent", "Starred", "Archived"}, mailFolder, choice -> { mailFolder = choice; mailVisibleLimit = 30; showWorkspace(); });
+        segments(body, new String[]{"Inbox", "Sent", "Starred", "Archived"}, mailFolder, choice -> { mailFolder = choice; showWorkspace(); });
         TextView delivery = label("Check last email delivery →", 12, true); delivery.setTextColor(accent); delivery.setMinHeight(dp(48)); clickable(delivery, () -> {
             if (!mayEdit()) return; busy = true;
             async(repository::recoverPendingEmail, state -> { busy = false; data = state; showWorkspace(); toast("Delivery check finished"); }, error -> {
@@ -1506,33 +1760,69 @@ public final class MainActivity extends Activity {
                         .setPositiveButton("Clear pending status", (d2, w2) -> async(() -> { repository.clearPendingEmail(); return true; }, cleared -> toast("Pending status cleared"))).create())).create());
             });
         });
+        LinearLayout footer = column();
+        footer.setPadding(dp(18), dp(12), dp(18), dp(20));
+        footer.addView(delivery);
+        addText(footer, "Stars, read status and archives organize your Jeff VA workspace.", 12, false);
+        final ListView list = mailList;
+        list.addFooterView(footer, null, false);
+        MailAdapter adapter = new MailAdapter();
+        list.setAdapter(adapter);
+        JSONObject snapshot = data;
+        String folder = mailFolder;
+        // Queue indexing first so each subsequent search can reuse the same sorted headers.
+        java.util.concurrent.Future<MailIndex> index = mailWork.submit(() -> new MailIndex(snapshot));
+        int position = mailPosition, offset = mailOffset;
+        mailPosition = mailOffset = 0;
         searchable("Sender, recipient or subject", (target, term) -> {
-            LinearLayout heading = row(); TextView section = label(mailFolder, 14, true), count = label("", 12, false); count.setTextColor(dark ? 0xFFCBD0DA : 0xFF53637D); heading.addView(section, new LinearLayout.LayoutParams(0, -2, 1)); heading.addView(count); heading.setPadding(0, dp(4), 0, dp(12)); target.addView(heading);
-            List<JSONObject> emails = records("emails"); emails.sort((a, b) -> text(b, "date").compareTo(text(a, "date")));
-            Set<String> deleted = new HashSet<>(); JSONArray ids = WorkspaceModel.array(data, "deletedGmailIds"); for (int i = 0; i < ids.length(); i++) deleted.add(ids.optString(i));
-            int shown = 0;
-            for (JSONObject email : emails) {
-                if (deleted.contains(text(email, "gmailId")) || !joined(email, "from", "to", "subject").toLowerCase(Locale.ROOT).contains(term)) continue;
-                boolean sent = "sent".equals(text(email, "direction")), archived = email.optBoolean("mobileArchived");
-                if (mailFolder.equals("Inbox") && (sent || archived) || mailFolder.equals("Sent") && (!sent || archived)
-                    || mailFolder.equals("Starred") && !email.optBoolean("mobileStarred") || mailFolder.equals("Archived") && !archived) continue;
-                if (shown >= mailVisibleLimit) { action(target, "Show more messages", false, this::showMoreEmails); break; }
-                emailListRow(target, email, sent); shown++;
-            }
-            count.setText(shown + (shown == 1 ? " message" : " messages"));
-            if (shown == 0) { LinearLayout empty = card(target); addText(empty, term.isEmpty() ? "No messages here" : "No matching emails", 16, true); addText(empty, term.isEmpty() ? "Pull down to sync Gmail or choose another folder." : "Try another sender, recipient or subject.", 13, false); }
+            if (list != mailList) return;
+            int request = ++mailRequest;
+            if (pendingSearch != null) mailHandler.removeCallbacks(pendingSearch);
+            TextView count = label("Loading messages…", 13, false);
+            count.setPadding(dp(4), dp(4), 0, dp(12));
+            target.addView(count);
+            pendingSearch = () -> mailWork.execute(() -> {
+                try {
+                    List<JSONObject> matches = index.get().filter(folder, term);
+                    runOnUiThread(() -> {
+                        if (request != mailRequest || isDestroyed() || isFinishing()) return;
+                        count.setText(matches.size() + (matches.size() == 1 ? " message" : " messages"));
+                        if (matches.isEmpty()) {
+                            LinearLayout empty = card(target);
+                            addText(empty, term.isEmpty() ? "No messages here" : "No matching emails", 17, true);
+                            addText(empty, term.isEmpty() ? "Pull down to sync Gmail or choose another folder." : "Try another sender, recipient or subject.", 14, false);
+                        }
+                        adapter.messages = matches;
+                        adapter.notifyDataSetChanged();
+                        if (adapter.initial && position > 0 && position <= matches.size()) list.setSelectionFromTop(position, offset);
+                        adapter.initial = false;
+                    });
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException failure) {
+                    runOnUiThread(() -> { if (request == mailRequest) count.setText("Couldn’t load messages. Pull down to retry."); });
+                }
+            });
+            mailHandler.postDelayed(pendingSearch, term.isEmpty() ? 0 : 160);
         });
-        body.addView(delivery); addText(body, "Stars, read status and archives organize your Jeff VA workspace.", 11, false);
     }
+    private final class MailAdapter extends BaseAdapter {
+        List<JSONObject> messages = Collections.emptyList();
+        boolean initial = true;
+        @Override public int getCount() { return messages.size(); }
+        @Override public JSONObject getItem(int position) { return messages.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
+            MailRow holder = recycled == null ? new MailRow() : (MailRow) recycled.getTag();
+            holder.bind(getItem(position));
+            return holder.panel;
+        }
+    }
+
     private String emailDisplayName(String address) {
         String name = address.replaceFirst("\\s*<[^>]*>.*$", "").replace("\"", "").trim();
         if (name.isEmpty()) name = address.replace("<", "").replace(">", "").trim();
         return name.isEmpty() ? "Unknown sender" : name;
-    }
-    private void showMoreEmails() {
-        int y = pullRefresh != null && pullRefresh.getChildCount() > 0 && pullRefresh.getChildAt(0) instanceof ScrollView ? ((ScrollView) pullRefresh.getChildAt(0)).getScrollY() : 0;
-        mailVisibleLimit += 30; showWorkspace();
-        if (pullRefresh != null && pullRefresh.getChildCount() > 0 && pullRefresh.getChildAt(0) instanceof ScrollView) { ScrollView restored = (ScrollView) pullRefresh.getChildAt(0); restored.post(() -> restored.scrollTo(0, y)); }
     }
     private String emailListDate(String value) {
         if (value.length() < 10) return value;
@@ -1543,33 +1833,132 @@ public final class MainActivity extends Activity {
             return new java.text.SimpleDateFormat(year.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR) ? "MMM d" : "MMM d, yy", Locale.getDefault()).format(date);
         } catch (Exception ignored) { return ""; }
     }
-    private void emailListRow(LinearLayout parent, JSONObject email, boolean sent) {
-        boolean unread = !sent && !email.optBoolean("mobileRead"); String name = emailDisplayName(text(email, sent ? "to" : "from")), subject = text(email, "subject"); if (subject.isEmpty()) subject = "(No subject)";
-        LinearLayout panel = row(); panel.setMinimumHeight(dp(104)); panel.setPadding(dp(10), dp(10), dp(2), dp(10)); panel.setBackgroundColor(unread ? (dark ? 0xFF203152 : 0xFFEEF2FF) : surface);
-        String[] words = name.split("\\s+"); String initials = name.substring(0, 1); if (words.length > 1 && !words[words.length - 1].isEmpty()) initials += words[words.length - 1].substring(0, 1);
-        int[] tones = dark ? new int[]{0xFF27395F, 0xFF244741, 0xFF4C3547, 0xFF4A4029} : new int[]{0xFFDCECFF, 0xFFDDF3ED, 0xFFF8E3ED, 0xFFFFEFCF};
-        TextView avatar = label(initials.toUpperCase(Locale.ROOT), 16, true); avatar.setTextColor(dark ? Color.WHITE : 0xFF23486B); avatar.setGravity(Gravity.CENTER); avatar.setBackground(shape(tones[Math.floorMod(name.hashCode(), tones.length)], 22, false)); avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); panel.addView(avatar, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        LinearLayout copy = column(); LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1); cp.leftMargin = dp(12); cp.rightMargin = dp(4); panel.addView(copy, cp);
-        TextView sender = label(name, 14, unread); sender.setSingleLine(true); sender.setEllipsize(android.text.TextUtils.TruncateAt.END); copy.addView(sender);
-        LinearLayout subjectRow = row(); TextView title = label(subject, 14, unread); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); subjectRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        if (email.optBoolean("mobileStarred")) { ImageView star = icon(R.drawable.ic_ui_star, 14); star.setImageTintList(ColorStateList.valueOf(dark ? 0xFFFFD773 : 0xFF976900)); star.setContentDescription("Starred"); star.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); subjectRow.addView(star); } copy.addView(subjectRow);
-        String snippet = text(email, "snippet"); if (snippet.isEmpty()) snippet = text(email, "body");
-        TextView preview = label(Html.fromHtml(snippet, Html.FROM_HTML_MODE_LEGACY).toString().replaceAll("\\s+", " ").trim(), 13, false); preview.setSingleLine(true); preview.setEllipsize(android.text.TextUtils.TruncateAt.END); preview.setTextColor(dark ? 0xFFCBD0DA : 0xFF53637D); copy.addView(preview);
-        LinearLayout trailing = column(); trailing.setGravity(Gravity.CENTER_HORIZONTAL); TextView date = label(emailListDate(text(email, "date")), 11, unread); date.setTextColor(unread ? accent : (dark ? 0xFFCBD0DA : 0xFF53637D)); date.setSingleLine(true); trailing.addView(date);
-        ImageButton menu = new ImageButton(this); menu.setImageResource(R.drawable.ic_ui_more); menu.setImageTintList(ColorStateList.valueOf(dark ? Color.WHITE : 0xFF53637D)); menu.setPadding(dp(14), dp(14), dp(14), dp(14)); menu.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(Color.TRANSPARENT, 24, false), null)); menu.setContentDescription("Actions for " + subject); menu.setOnClickListener(v -> emailActions(email)); trailing.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(48))); panel.addView(trailing, new LinearLayout.LayoutParams(dp(60), -2));
-        clickable(panel, () -> emailDetails(email)); parent.addView(panel, new LinearLayout.LayoutParams(-1, -2)); View divider = new View(this); divider.setBackgroundColor(line); parent.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+    private final class MailRow {
+        final LinearLayout panel = row();
+        final TextView avatar = label("", 15, true), sender = label("", 16, true);
+        final TextView title = label("", 14, false), snippet = label("", 13, false);
+        final TextView date = label("", 12, false);
+        final ImageView star = icon(R.drawable.ic_ui_star, 15);
+        final ImageButton menu = new ImageButton(MainActivity.this);
+        JSONObject bound;
+        java.util.concurrent.Future<?> formatting;
+
+        MailRow() {
+            panel.setTag(this);
+            panel.setMinimumHeight(dp(92));
+            panel.setPadding(dp(16), dp(10), dp(8), dp(10));
+            avatar.setGravity(Gravity.CENTER);
+            avatar.setTextColor(Color.WHITE);
+            avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            panel.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
+            LinearLayout copy = column();
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
+            cp.setMargins(dp(12), 0, dp(6), 0);
+            panel.addView(copy, cp);
+            for (TextView v : new TextView[]{sender, title, snippet, date}) {
+                v.setSingleLine(true);
+                v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            }
+            copy.addView(sender);
+            LinearLayout subjectRow = row();
+            subjectRow.setPadding(0, dp(4), 0, dp(3));
+            title.setTextColor(foreground);
+            subjectRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            star.setImageTintList(ColorStateList.valueOf(dark ? 0xFFFFD773 : 0xFFA66300));
+            star.setContentDescription("Starred");
+            star.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            subjectRow.addView(star);
+            copy.addView(subjectRow);
+            copy.addView(snippet);
+            LinearLayout trailing = column();
+            trailing.setGravity(Gravity.END);
+            trailing.addView(date);
+            menu.setImageResource(R.drawable.ic_ui_more);
+            menu.setImageTintList(ColorStateList.valueOf(accent));
+            menu.setPadding(dp(14), dp(14), dp(14), dp(14));
+            menu.setBackground(new RippleDrawable(ColorStateList.valueOf(0x220066CC), shape(Color.TRANSPARENT, 24, false), null));
+            menu.setOnClickListener(v -> emailActions(bound));
+            trailing.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            panel.addView(trailing, new LinearLayout.LayoutParams(dp(72), -2));
+            clickable(panel, () -> emailDetails(bound));
+        }
+
+        void bind(JSONObject email) {
+            if (bound == email) return;
+            bound = email;
+            boolean sent = "sent".equals(text(email, "direction"));
+            boolean unread = !sent && !email.optBoolean("mobileRead");
+            String name = emailDisplayName(text(email, sent ? "to" : "from"));
+            String subject = text(email, "subject");
+            if (subject.isEmpty()) subject = "(No subject)";
+            panel.setBackgroundColor(surface);
+            String initials = name.substring(0, name.offsetByCodePoints(0, 1));
+            int last = name.lastIndexOf(' ') + 1;
+            if (last > 0 && last < name.length()) initials += name.substring(last, name.offsetByCodePoints(last, 1));
+            avatar.setText(initials.toUpperCase(Locale.ROOT));
+            int[] tones = {0xFF336AC3, 0xFF197566, 0xFF9B4679, 0xFF7056B0};
+            avatar.setBackground(shape(tones[Math.floorMod(name.hashCode(), tones.length)], 21, false));
+            sender.setText(name);
+            sender.setTypeface(unread ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            title.setText(subject);
+            star.setVisibility(email.optBoolean("mobileStarred") ? View.VISIBLE : View.GONE);
+            menu.setContentDescription("Actions for " + subject);
+            date.setTextColor(unread ? accent : muted);
+            snippet.setText("");
+            date.setText(unread ? "●" : "");
+            if (formatting != null) formatting.cancel(false);
+            formatting = mailWork.submit(() -> {
+                String source = MailIndex.excerpt(email);
+                String excerpt = plainMail(source).replaceAll("\\s+", " ").trim();
+                String stamp = emailListDate(text(email, "date"));
+                runOnUiThread(() -> {
+                    if (bound != email || isDestroyed()) return;
+                    snippet.setText(excerpt);
+                    date.setText((unread ? "● " : "") + stamp);
+                });
+            });
+        }
     }
+
+    private static String plainMail(String source) {
+        if (!source.contains("<") && !source.contains("&")) return source;
+        try { return Html.fromHtml(source, Html.FROM_HTML_MODE_LEGACY).toString(); }
+        catch (RuntimeException malformed) { return source; }
+    }
+
     private void emailDetails(JSONObject email) {
-        LinearLayout content = detailsContent(email, "from", "to", "date");
-        String body = text(email, "body"); if (body.isEmpty()) body = text(email, "snippet");
-        TextView text = label(body.contains("<") ? Html.fromHtml(body, Html.FROM_HTML_MODE_LEGACY).toString() : body, 15, false); text.setTextIsSelectable(true); content.addView(text);
+        LinearLayout content = column();
+        for (String field : new String[]{"from", "to", "date"}) {
+            if (text(email, field).isEmpty()) continue;
+            LinearLayout metadata = row();
+            metadata.setGravity(Gravity.TOP);
+            metadata.setPadding(0, 0, 0, dp(6));
+            metadata.addView(label(field.equals("from") ? "From" : field.equals("to") ? "To" : "Date", 13, false),
+                new LinearLayout.LayoutParams(dp(54), -2));
+            TextView value = label(text(email, field), 14, true);
+            value.setTextIsSelectable(true);
+            metadata.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+            content.addView(metadata);
+        }
+        View separator = new View(this);
+        separator.setBackgroundColor(line);
+        content.addView(separator, new LinearLayout.LayoutParams(-1, 1));
+        TextView message = label("Opening message…", 16, false);
+        message.setPadding(0, dp(16), 0, dp(18));
+        message.setTextIsSelectable(true);
+        content.addView(message);
         action(content, "Reply", true, () -> {
             String sender = text(email, "from"); java.util.regex.Matcher match = java.util.regex.Pattern.compile("<([^>]+)>").matcher(sender); if (match.find()) sender = match.group(1);
             compose(sender, "Re: " + text(email, "subject").replaceFirst("(?i)^re:\\s*", ""));
         });
         action(content, "Forward", false, () -> compose("", "Fwd: " + text(email, "subject"), "\n\n---------- Forwarded message ----------\nFrom: " + text(email, "from") + "\n" + text(email, "body")));
         action(content, "More email actions", false, () -> emailActions(email));
-        detailDialog(text(email, "subject"), content, null);
+        AlertDialog dialog = detailDialog(text(email, "subject"), content, null);
+        mailWork.execute(() -> {
+            String source = text(email, "body");
+            String plain = plainMail(source.isEmpty() ? text(email, "snippet") : source).trim();
+            runOnUiThread(() -> { if (dialog.isShowing()) message.setText(plain.isEmpty() ? "No message text." : plain); });
+        });
     }
     private void emailActions(JSONObject email) {
         String[] options = {"Reply", "Forward", email.optBoolean("mobileStarred") ? "Remove star" : "Star message", email.optBoolean("mobileRead") ? "Mark unread" : "Mark read", email.optBoolean("mobileArchived") ? "Move to inbox" : "Archive in app", "Copy sender address"};

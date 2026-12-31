@@ -51,6 +51,47 @@ const pdfFixture = process.env.JEFF_VA_JSPDF_PATH || path.resolve(__dirname, '..
       await page.goto(origin + url);
       await page.waitForSelector('body.authenticated:not(.workspace-starting)');
     };
+    // The annual review takes priority over the weekly prompt on the dashboard.
+    await page.clock.setFixedTime(new Date('2027-01-01T02:00:00Z'));
+    records = {
+      applications: [{ id:'lead', appliedDate:'2026-12-31', clientName:'Studio', status:'Offer', platform:'Direct client' }],
+      walletEntries: [
+        {id:'earning',type:'income',cents:125000,account:'wise',date:'2026-12-30',description:'Project'},
+        {id:'cost',type:'expense',cents:10000,account:'wise',date:'2026-12-31',description:'Software'},
+        {id:'next',type:'income',cents:50000,account:'wise',date:'2027-01-01',description:'Other'}
+      ]
+    };
+    await go('/dashboard');
+    await page.waitForSelector('#yearReviewDialog[open]');
+    assert.equal(await page.inputValue('#yearReviewYear'), '2026');
+    assert.equal(await page.textContent('#yearReviewNet'), 'PHP 1,150.00');
+    assert.equal(await page.locator('#yearReviewMonths tbody tr').count(), 12);
+    assert.equal(await page.locator('#weeklyReportPreview[open]').count(), 0);
+    if (fs.existsSync(pdfFixture)) {
+      const download = page.waitForEvent('download');
+      await page.click('#yearReviewDownload');
+      const pdf = await download;
+      assert.equal(pdf.suggestedFilename(),'Jeff-VA-Year-in-Review-2026.pdf');
+      const raw = fs.readFileSync(await pdf.path()).toString('latin1');
+      assert.ok(raw.startsWith('%PDF-') && raw.includes('/Subtype /Image'));
+      if (process.env.JEFF_VA_REVIEW_SAMPLE) await pdf.saveAs(process.env.JEFF_VA_REVIEW_SAMPLE);
+    }
+    await page.click('#yearReviewLater');
+    assert.equal(await page.evaluate(()=>Number(localStorage.getItem('jeff-va-review:test-owner:2026'))-Date.now()),86400000);
+    await page.clock.setFixedTime(new Date('2027-01-02T02:01:00Z'));
+    await go('/dashboard');
+    await page.waitForSelector('#yearReviewDialog[open]');
+    await page.selectOption('#yearReviewYear','2027');
+    assert.equal(await page.locator('#yearReviewMonths tbody tr').count(),1);
+    assert.equal(await page.textContent('#yearReviewNet'),'PHP 500.00');
+    await page.setViewportSize({width:390,height:740});
+    assert.ok(await page.locator('#yearReviewDialog').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+    await page.click('#yearReviewClose');
+    await page.setViewportSize({width:1280,height:800});
+    await page.clock.setFixedTime(new Date('2026-12-04T02:00:00Z'));
+    await page.evaluate(()=>localStorage.setItem('jeff-va-review:test-owner:2025',String(Number.MAX_SAFE_INTEGER)));
+    records = {};
+    console.log('PASS yearly review, year boundaries, net, reminder, mobile layout and year-to-date.');
     await go('/reports/weekly');
     assert.equal(new URL(page.url()).pathname, current);
     assert.equal(await page.locator('#weeklyReportSummary').textContent(), 'No applications this week.');

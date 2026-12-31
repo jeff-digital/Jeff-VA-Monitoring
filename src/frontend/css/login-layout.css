@@ -101,3 +101,12 @@
   #loginScreen .login-form { gap: 12px; }
   #loginScreen .login-form input { font-size: 16px; }
 }
+
+#loginScreen .login-form #loginPassword { padding-right: 68px; }
+#loginScreen #loginPasswordToggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 58px; height: 42px; background: transparent; border: 0;
+  border-radius: 8px; color: #2855b6; font: inherit; font-weight: 600; cursor: pointer;
+}
+#loginScreen #loginPasswordToggle:focus-visible { outline-offset: -2px; }
+#loginScreen #loginError:not(:empty) { background: #fff1f2; color: #992137 !important; }
