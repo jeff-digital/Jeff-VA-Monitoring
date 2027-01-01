@@ -4,16 +4,26 @@ const vm = require('node:vm');
 const nodes = new Map();
 const $ = selector => {
   if (!nodes.has(selector)) nodes.set(selector, { value: '', textContent: '', innerHTML: '', open: false, handlers: {},
+    classList: { toggle() {} }, setAttribute(name,value) { this[name]=value; },
     addEventListener(type, handler) { this.handlers[type] = handler; }, showModal() { this.open = true; } });
   return nodes.get(selector);
 };
 let intervals = 0, cleared = 0;
 const document = { hidden: false, handlers: {}, addEventListener(type, handler) { this.handlers[type] = handler; } };
 const context = vm.createContext({ $, $$: () => [], document, Intl,
+  hiredClients: () => [
+    {id:'1', clientName:'A & B', location:'Philippines'},
+    {id:'2', clientName:'Remote', location:'United States'},
+    {id:'3', clientName:'Former', ended:true, timeZone:'Europe/London'},
+    {id:'4', clientName:'Studio', location:'Philippines'}
+  ],
+  isContractEnded: item=>Boolean(item.ended), isActiveContract: item=>!item.ended,
+  clientTimeZones: new Map([['1','America/New_York'],['4','Invalid/Zone']]),
   setInterval: () => ++intervals, clearInterval: () => { cleared++; },
   escapeHtml: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'),
   fetch: () => { throw new Error('Clocks must not depend on a network API'); }
 });
+vm.runInContext(fs.readFileSync('src/frontend/js/modules/02ac-follow-up-calendar.js', 'utf8'), context);
 vm.runInContext(fs.readFileSync('src/frontend/js/modules/pages/09c-client-world-clock.js', 'utf8'), context);
 const winter = new Date('2026-01-01T00:30:00Z'), summer = new Date('2026-07-01T00:30:00Z');
 assert.equal(context.clientWorldClockTime('Australia/Sydney', winter).offset, 'GMT+11');
@@ -43,6 +53,20 @@ for (const clock of context.filterClientWorldClocks('asia/')) assert.ok(context.
 $('#openClientWorldClock').handlers.click();
 assert.equal($('#worldClockModal').open, true);
 assert.equal(intervals, 1);
+assert.match($('#worldClockGrid').innerHTML, /A &amp; B/);
+assert.match($('#worldClockGrid').innerHTML, /America[/]New_York/);
+assert.match($('#worldClockGrid').innerHTML, /Asia[/]Manila/);
+assert.doesNotMatch($('#worldClockGrid').innerHTML, /Former/);
+$('#worldClockClientFilter').value = 'missing';
+$('#worldClockClientFilter').handlers.change();
+assert.match($('#worldClockGrid').innerHTML, /Remote/);
+assert.doesNotMatch($('#worldClockGrid').innerHTML, /Studio/);
+$('#worldClockClientFilter').value = 'all';
+$('#worldClockSearch').value = 'London';
+$('#worldClockSearch').handlers.input();
+assert.match($('#worldClockGrid').innerHTML, /Former/);
+assert.doesNotMatch($('#worldClockGrid').innerHTML, /Remote/);
+$('#worldClockCities').handlers.click();
 assert.match($('#worldClockGrid').innerHTML, /Sydney/);
 $('#worldClockCountry').value = 'Canada';
 $('#worldClockCountry').handlers.change();

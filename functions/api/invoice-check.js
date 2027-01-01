@@ -1,3 +1,4 @@
+import {queueScheduledMail} from './invoice-mail.js';
 import InvoiceEngine from '../../src/frontend/js/invoice-engine.js';
 import {d1Enabled, readD1Workspace} from './d1-workspace.js';
 
@@ -37,9 +38,11 @@ export async function runInvoiceDrafts(env, now = new Date().toISOString()) {
           const start=InvoiceEngine.dueWeek(client.invoiceSettings,now);
           if(!start) {summary.skipped++;break;}
           const id=await InvoiceEngine.draftId(client.id,start);
-          const existing=snapshot.data.invoices.some(invoice=>invoice.id===id || invoice.clientId===client.id && invoice.startDate===start && invoice.endDate===InvoiceEngine.addDays(start,6));
+          const {end}=InvoiceEngine.period(start,client.invoiceSettings.frequency,client.invoiceSettings.schedule.anchor);
+          const existing=snapshot.data.invoices.some(invoice=>invoice.id===id || InvoiceEngine.overlaps(invoice,client.id,start,end));
           if(existing) {summary.skipped++;break;}
           const draft=await InvoiceEngine.generate(client,snapshot.data.clientTasks,client.invoiceSettings,start,now,snapshot.data.invoices);
+          await queueScheduledMail(env,row.user_id,client,draft);
           await insertScheduledInvoice(env,row.user_id,snapshot.revision,draft);
           summary.created++;finished=true;
         } catch(error) {

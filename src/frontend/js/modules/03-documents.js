@@ -398,6 +398,10 @@
     if(!parseInvoiceDate(issueDate) || !parseInvoiceDate(dueDate) || dueDate<issueDate || !parseInvoiceDate(startDate) || !parseInvoiceDate(endDate) || endDate<startDate){$('#invoiceDocumentPickerStatus').textContent='Check the dates: due date must follow issue date, and billing end must follow billing start.';return;}
     const amount=$('#invoiceUploadAmount').value.trim();
     if(amount && (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isFinite(Number(amount)))){$('#invoiceDocumentPickerStatus').textContent='Enter a valid invoice amount with at most two decimals.';return;}
+    if((data.invoices || []).some(i=>i.clientId===application.id && i.autoDelivery &&
+        (i.document?.invoiceNumber===invoiceNumber || i.document?.periodStart===startDate && i.document?.periodEnd===endDate))){
+      $('#invoiceDocumentPickerStatus').textContent='Resolve the scheduled invoice in Drafts before uploading a replacement.';return;
+    }
     const matchingDrafts = (data.invoices || []).filter(item => item.invoiceDraft && item.draftStatus !== 'sent'
       && item.clientId === application.id && item.document?.periodStart === startDate && item.document?.periodEnd === endDate
       && String(item.document?.invoiceNumber || '').toLowerCase() === invoiceNumber.toLowerCase());

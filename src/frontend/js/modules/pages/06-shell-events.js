@@ -257,7 +257,10 @@
         renderAlerts();
       }
       closeNotifications();
-      if (alert?.type === 'invoice-ready' && alert.invoiceDraftId) {
+      if (alert?.type === 'invoice-due' || alert?.type === 'invoice-review') {
+        const client=data.applications.find(item=>item.id===alert.applicationId);
+        if(client){showView('hired');renderHiredDetail(client);selectClientDetailTab('invoices');selectClientInvoiceList(alert.type==='invoice-due'?'unpaid':'drafts');}
+      } else if (alert?.type === 'invoice-ready' && alert.invoiceDraftId) {
         const client = data.applications.find(item => item.id === alert.applicationId);
         if (client) { showView('hired'); renderHiredDetail(client); selectClientDetailTab('invoices'); openInvoiceDraftPreview(alert.invoiceDraftId); }
         else toast('The client for this invoice is no longer available.');
@@ -451,7 +454,10 @@
     if (!event.target.closest('#exportButton, #backupInput, #settingsButton, #logoutButton')) return;
     closeMobileSidebar();
   });
-  window.addEventListener('resize', closeMobileSidebar);
+  // Tablet browser chrome and keyboards can resize the viewport mid-interaction.
+  for (const breakpoint of ['(max-width: 720px)', '(max-width: 1100px)']) {
+    window.matchMedia(breakpoint).addEventListener('change', () => closeMobileSidebar());
+  }
   const desktopSidebarToggle = $('#desktopSidebarToggle');
   desktopSidebarToggle.addEventListener('click', () => {
     const collapsed = document.body.classList.toggle('sidebar-collapsed');

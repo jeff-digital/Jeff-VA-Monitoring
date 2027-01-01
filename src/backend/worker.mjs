@@ -13,6 +13,7 @@ import { sendFollowUp } from '../../functions/api/follow-up-send.js';
 import { backgroundFollowUps } from '../../functions/api/background-follow-ups.js';
 import { workspaceApi, workspaceOnboarding } from '../../functions/api/workspace.js';
 import { reviewApplicationProgress } from '../../functions/api/application-progress.js';
+import {invoiceMailPreferences} from '../../functions/api/invoice-mail.js';
 import { invoiceDraftStatus, runInvoiceDrafts } from '../../functions/api/invoice-check.js';
 export { FollowUpDelivery } from '../../functions/api/follow-up-send.js';
 
@@ -54,7 +55,7 @@ export default {
     const isProgressReview = path === '/api/application-progress';
     const isInvoiceDraftStatus = path === '/api/invoice-check';
     if (!handler && !isFiles && !isWorkspace && !isLoginActivity && !isGmailRefresh && !isEmailClassification && !isFollowUp && !isBackgroundFollowUp && !isProgressReview && !isBackupReceipt && !isResearch && !isResearchUsage && !isInvoiceDraftStatus) return reply('Endpoint not found.', 404);
-    if (isFiles ? !['GET','PUT','DELETE'].includes(request.method) : isWorkspace ? (isWorkspaceOnboarding ? request.method !== 'POST' : !['GET', 'PATCH', 'DELETE'].includes(request.method)) : isBackgroundFollowUp ? !['GET', 'POST', 'DELETE'].includes(request.method) : isLoginActivity ? !['GET', 'POST'].includes(request.method) : request.method !== (isGmailRefresh || isEmailClassification || isFollowUp || isProgressReview || isBackupReceipt || isResearch ? 'POST' : 'GET')) return reply('Method not allowed.', 405);
+    if (isFiles ? !['GET','PUT','DELETE'].includes(request.method) : isWorkspace ? (isWorkspaceOnboarding ? request.method !== 'POST' : !['GET', 'PATCH', 'DELETE'].includes(request.method)) : isBackgroundFollowUp ? !['GET', 'POST', 'DELETE'].includes(request.method) : (isLoginActivity || isInvoiceDraftStatus) ? !['GET', 'POST'].includes(request.method) : request.method !== (isGmailRefresh || isEmailClassification || isFollowUp || isProgressReview || isBackupReceipt || isResearch ? 'POST' : 'GET')) return reply('Method not allowed.', 405);
     const authorization = request.headers.get('authorization') || '';
     if (!/^Bearer \S+$/.test(authorization)) return reply('Sign in to continue.', 401);
     let verified = false;
@@ -67,7 +68,7 @@ export default {
       const user = await auth.json();
       if (!user.id) return sessionFailure(true);
       verified = true;
-      if (isInvoiceDraftStatus) return invoiceDraftStatus(request, env);
+      if (isInvoiceDraftStatus) return request.method==='POST' || new URL(request.url).searchParams.has('clientId') ? await invoiceMailPreferences(request,env,user) : invoiceDraftStatus(request, env);
       if (isFiles) return await fileStorage(request, env, user);
       if (isWorkspaceOnboarding) return await workspaceOnboarding(request, env, user);
       if (isWorkspace) return await workspaceApi(request, env, user);

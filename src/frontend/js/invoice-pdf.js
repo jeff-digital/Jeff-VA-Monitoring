@@ -214,5 +214,31 @@
     pdf.setProperties({title:`Invoice ${d.invoiceNumber}`,author:d.issuer.name,subject:d.sample?'Invoice design sample':'Invoice'});
     return pdf;
   }
-  return {create};
+  function receipt(invoice,clientName,issuer,jsPDF,engine){
+    if(!invoice.paidAt || invoice.amountReceived==null || invoice.amountReceived==='')throw new Error('Record the payment amount before downloading a receipt.');
+    if(!jsPDF)throw new Error('Reload the PDF library to continue.');
+    const pdf=new jsPDF({format:'a4',unit:'mm'});
+    const currency=invoice.paymentCurrency || 'USD';
+    const amount=engine.money(engine.cents(invoice.amountReceived),currency).replace(/\u00a0/g,' ');
+    const text=(value,x,y,size,bold=false,colour='#192744',align='left')=>{
+      pdf.setFont('helvetica',bold?'bold':'normal');pdf.setFontSize(size);pdf.setTextColor(colour);pdf.text(value,x,y,{align});
+    };
+    if(issuer.logo)pdf.addImage(issuer.logo,'PNG',18,18,14,14);
+    text(String(issuer.name || 'Jeff VA').slice(0,45),36,26,11,true);
+    text('PAYMENT RECEIPT',192,26,11,true,'#415587','right');
+    pdf.setFillColor('#192744');pdf.roundedRect(18,43,174,37,3,3,'F');
+    text('Amount received',25,55,10,false,'#D4DEF5');text(amount,25,70,22,true,'#FFFFFF');
+    let y=97;
+    for(const [label,value] of [['Received from',clientName],['Invoice number',invoice.invoiceNumber],['Payment date',engine.formatDate(invoice.paidAt) || invoice.paidAt],['Payment method',invoice.paymentMethod],['Billing period',invoice.billingPeriod]]){
+      if(!value)continue;
+      pdf.setFont('helvetica','bold');pdf.setFontSize(11);
+      const lines=pdf.splitTextToSize(String(value),110);
+      if(y+lines.length*5>264){pdf.addPage();y=24;}
+      text(label,18,y,10,false,'#50607A');text(lines,192,y,11,true,'#192744','right');
+      y+=5*lines.length;pdf.setDrawColor('#E0E6F0');pdf.line(18,y,192,y);y+=11;
+    }
+    text('Thank you for your business.',18,y+8,11,true);
+    return pdf;
+  }
+  return {create,receipt};
 });

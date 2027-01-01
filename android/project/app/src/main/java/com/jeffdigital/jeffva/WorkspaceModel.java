@@ -197,7 +197,7 @@ final class WorkspaceModel {
         }
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (JSONObject invoice : records(data, "invoices")) {
-            String id = text(invoice, "id"); if (id.isEmpty() || seen.contains(id) || text(invoice, "paidAt").isEmpty()) continue;
+            String id = text(invoice, "id"); if (invoice.optBoolean("invoiceDraft") || !text(invoice,"deletedAt").isEmpty() || id.isEmpty() || seen.contains(id) || text(invoice, "paidAt").isEmpty()) continue;
             seen.add(id); String received = text(invoice, "amountReceivedPhp");
             if (received.isEmpty() && text(invoice, "paymentCurrency").equalsIgnoreCase("PHP")) received = text(invoice, "amountReceived");
             if (received.isEmpty()) continue;

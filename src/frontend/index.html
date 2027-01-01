@@ -10,10 +10,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" />
     <script src="/js/theme.js?v=20261029-dark-mode-white-text"></script>
-    <link rel="stylesheet" href="/css/styles.css?v=20261215-welcome-align" />
+    <link rel="stylesheet" href="/css/styles.css?v=client-details-1" />
     <link rel="stylesheet" href="/css/login-layout.css?v=login-visibility-1" />
-    <link rel="stylesheet" href="/css/responsive-layout.css?v=20261204-weekly-report-page" />
-    <link rel="stylesheet" href="/css/modern-workspace.css?v=year-review-1" />
+    <link rel="stylesheet" href="/css/responsive-layout.css?v=tablet-settings-1" />
+    <link rel="stylesheet" href="/css/modern-workspace.css?v=client-clocks-1" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous" />
   </head>
   <body class="workspace-starting">
@@ -43,6 +43,10 @@
       </div>
 
     </section>
+    <div class="workspace-startup" id="workspaceStartup" role="status" aria-live="polite" aria-atomic="true">
+      <span class="workspace-startup-spinner" aria-hidden="true"></span>
+      <span id="workspaceStartupMessage">Checking your session…</span>
+    </div>
     <div class="welcome-transition" id="welcomeTransition" role="status" aria-live="polite" hidden>
       <div class="welcome-transition-card">
         <span class="welcome-transition-spinner" aria-hidden="true"></span>
@@ -51,7 +55,7 @@
         <p class="welcome-transition-copy" id="welcomeTransitionCopy">Getting your workspace ready…</p>
       </div>
     </div>
-    <div class="app-shell" id="workspaceShell">
+    <div class="app-shell" id="workspaceShell" hidden>
       <button class="sidebar-backdrop" type="button" id="mobileSidebarBackdrop" aria-label="Close navigation" hidden></button>
       <aside class="sidebar" id="mainSidebar" inert aria-label="Main navigation" aria-hidden="false">
         <div class="sidebar-brand-row">
@@ -115,7 +119,7 @@
         <div class="sidebar-bottom">
           <div class="sidebar-utility-menu">
             <button class="sidebar-action sidebar-utility-trigger" type="button" id="utilityMenuButton" aria-label="Open settings and utility menu" aria-expanded="false" aria-controls="utilityMenu" title="Settings and utility menu">
-              <span aria-hidden="true"><i class="fa-solid fa-gear"></i></span><span class="sidebar-label">Settings</span><i class="sidebar-utility-chevron fa-solid fa-chevron-up" aria-hidden="true"></i>
+              <span aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><path d="M10 2h4l.7 2.7 2 .9 2.5-1.1 2 3.5-2 2v4l2 2-2 3.5-2.5-1.1-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.1-2-3.5 2-2v-4l-2-2 2-3.5 2.5 1.1 2-.9z"/></svg></span><span class="sidebar-label">Settings</span><i class="sidebar-utility-chevron fa-solid fa-chevron-up" aria-hidden="true"></i>
             </button>
             <div class="sidebar-utility-panel hidden" id="utilityMenu">
               <button class="sidebar-action" type="button" id="yearReviewMenu" title="Year in Review"><span aria-hidden="true"><i class="fa-solid fa-chart-column"></i></span><span class="sidebar-label">Year in Review</span></button>
@@ -179,14 +183,6 @@
             <button class="button button-primary" id="addSubscription" type="button" hidden>Add subscription</button>
           </div>
         </header>
-        <div class="workspace-startup" id="workspaceStartup" role="status" aria-live="polite" aria-atomic="true">
-          <span class="workspace-startup-spinner" aria-hidden="true"></span>
-          <div class="hired-loading-cards" aria-hidden="true"><span></span><span></span><span></span></div>
-          <div class="application-loading-rows" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-          <div class="workspace-refined-skeleton" aria-hidden="true"><span></span><span></span><span></span></div><div class="inbox-loading-rows" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-          <span class="sr-only" id="workspaceStartupMessage">Checking your session…</span>
-        </div>
-
         <!-- Dashboard page -->
         <section class="view active" id="dashboardView" data-view-panel="dashboard" data-page="dashboard">
           <section id="clientDashboardPanel" class="dashboard-tab-panel" role="tabpanel" tabindex="0" aria-labelledby="clientDashboardTab" data-dashboard-panel="client">
@@ -649,8 +645,24 @@
             <div class="hired-list" id="hiredList"></div>
           </section>
           <section class="panel hired-detail-panel hidden" id="hiredDetailPanel">
+            <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+              <symbol id="detail-table-cells-large" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+              <symbol id="detail-list-check" viewBox="0 0 24 24"><path d="M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9"/></symbol>
+              <symbol id="detail-clipboard-check" viewBox="0 0 24 24"><path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM8 14l3 3 5-6"/></symbol>
+              <symbol id="detail-file-contract" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h4"/></symbol>
+              <symbol id="detail-file-invoice" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6"/></symbol>
+              <symbol id="detail-paper-plane" viewBox="0 0 24 24"><path d="M2 10L22 2l-8 20-3-9zM11 13L22 2"/></symbol>
+              <symbol id="detail-calendar-days" viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M8 15h2M14 15h2"/></symbol>
+              <symbol id="detail-address-card" viewBox="0 0 24 24"><path d="M2 4h20v16H2zM14 10h5M14 14h4M5 16q3-5 6 0M10 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></symbol>
+              <symbol id="detail-briefcase" viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V3h8v4M3 12q9 4 18 0M12 13v3"/></symbol>
+              <symbol id="detail-clock-rotate-left" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></symbol>
+              <symbol id="detail-note-sticky" viewBox="0 0 24 24"><path d="M3 3h18v12l-6 6H3zM15 21v-6h6"/></symbol>
+              <symbol id="detail-arrow-left" viewBox="0 0 24 24"><path d="M20 12H4M11 5l-7 7 7 7"/></symbol>
+              <symbol id="detail-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></symbol>
+            </svg>
             <div class="hired-detail-heading">
-              <div class="hired-detail-identity">
+              <div class="client-overview-profile" id="clientOverviewProfile"></div>
+              <div class="hired-detail-identity" hidden>
                 <h2 id="hiredDetailTitle">Client details</h2>
                 <div class="hired-detail-header-meta">
                   <p class="hired-detail-subtitle" id="hiredDetailSubtitle"></p>
@@ -660,18 +672,17 @@
                 </div>
               </div>
               <div class="hired-detail-heading-actions">
-                <button class="button button-secondary hired-list-back-button" id="backToHiredList" type="button"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> All clients</button>
+                <button class="button button-secondary hired-list-back-button" id="backToHiredList" type="button"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-arrow-left"/></svg> All clients</button>
                 <button class="button button-secondary hired-actions-trigger" type="button" id="activeClientActionsButton">Actions</button>
               </div>
             </div>
-            <div class="client-overview-profile" id="clientOverviewProfile"></div>
             <div class="client-detail-tabs" role="tablist" aria-label="Client details">
-              <button class="client-detail-tab active" id="clientOverviewTab" type="button" role="tab" aria-selected="true" aria-controls="clientOverviewPanel" data-client-detail-tab="overview">Overview</button>
-              <button class="client-detail-tab" id="clientTasksTab" type="button" role="tab" aria-selected="false" aria-controls="clientTasksPanel" data-client-detail-tab="tasks">Tasks <span class="client-task-tab-count" id="clientTaskTabCount">0</span></button>
-              <button class="client-detail-tab" id="clientOnboardingTab" type="button" role="tab" aria-selected="false" aria-controls="clientOnboardingPanel" data-client-detail-tab="onboarding">Onboarding</button>
-              <button class="client-detail-tab" id="clientContractInfoTab" type="button" role="tab" aria-selected="false" aria-controls="clientContractsPanel" data-client-detail-tab="contract-info">Contract Info</button>
-              <button class="client-detail-tab" id="clientInvoicesTab" type="button" role="tab" aria-selected="false" aria-controls="clientInvoicesPanel" data-client-detail-tab="invoices">Invoices</button>
-              <button class="client-detail-tab" id="clientEmailHistoryTab" type="button" role="tab" aria-selected="false" aria-controls="clientEmailHistoryPanel" data-client-detail-tab="email-history">Sent Email History</button>
+              <button class="client-detail-tab active" id="clientOverviewTab" type="button" role="tab" aria-selected="true" aria-controls="clientOverviewPanel" data-client-detail-tab="overview"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-table-cells-large"/></svg>Overview</button>
+              <button class="client-detail-tab" id="clientTasksTab" type="button" role="tab" aria-selected="false" aria-controls="clientTasksPanel" data-client-detail-tab="tasks"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-list-check"/></svg>Tasks <span class="client-task-tab-count" id="clientTaskTabCount">0</span></button>
+              <button class="client-detail-tab" id="clientOnboardingTab" type="button" role="tab" aria-selected="false" aria-controls="clientOnboardingPanel" data-client-detail-tab="onboarding"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-clipboard-check"/></svg>Onboarding</button>
+              <button class="client-detail-tab" id="clientContractInfoTab" type="button" role="tab" aria-selected="false" aria-controls="clientContractsPanel" data-client-detail-tab="contract-info"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-file-contract"/></svg>Contract</button>
+              <button class="client-detail-tab" id="clientInvoicesTab" type="button" role="tab" aria-selected="false" aria-controls="clientInvoicesPanel" data-client-detail-tab="invoices"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-file-invoice"/></svg>Invoices</button>
+              <button class="client-detail-tab" id="clientEmailHistoryTab" type="button" role="tab" aria-selected="false" aria-controls="clientEmailHistoryPanel" data-client-detail-tab="email-history"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-paper-plane"/></svg>Sent emails</button>
             </div>
             <div class="client-detail-panels" id="hiredUploadSection">
               <section class="client-detail-panel" id="clientOverviewPanel" role="tabpanel" tabindex="0" aria-labelledby="clientOverviewTab" data-client-detail-panel="overview">
@@ -1599,6 +1610,24 @@
       </form>
     </dialog>
 
+    <dialog class="modal small-modal" id="billingMailModal" aria-labelledby="billingMailTitle">
+      <form id="billingMailForm">
+        <header>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>
+          <div><h2 id="billingMailTitle">Email automation</h2><p id="billingMailRecipient"></p></div>
+        </header>
+        <div class="billing-mail-options">
+          <label class="form-field">New recurring invoices
+            <select id="billingDelivery" aria-describedby="billingDeliveryHelp"><option value="review">Review before sending</option><option value="auto">Send automatically</option></select>
+          </label>
+          <p id="billingDeliveryHelp">Automatic sending starts 15 minutes after a scheduled draft is created. Uploads, edits and unusual amounts always require review.</p>
+          <label class="billing-mail-reminders"><input id="billingReminders" type="checkbox" aria-describedby="billingReminderHelp" /> Email payment reminders for future invoices</label>
+          <p id="billingReminderHelp">Reminders go out at 9 AM in your billing time zone, 3 days before the due date, on the day, and 3 and 7 days after. They stop once paid. At 14 days overdue, only you get a workspace alert.</p>
+          <p role="status" id="billingMailStatus"></p>
+        </div>
+        <div class="modal-actions"><button type="button" class="button button-secondary" id="billingMailClose">Cancel</button><button class="button button-primary" id="billingMailSave">Save preferences</button></div>
+      </form>
+    </dialog>
     <dialog class="modal small-modal" id="invoicePaymentModal" aria-labelledby="invoicePaymentTitle">
       <form method="dialog" id="invoicePaymentForm" class="client-invoice-payment-form">
         <div class="modal-heading">
@@ -1608,9 +1637,10 @@
         <div class="compose-fields">
           <section class="client-invoice-payment-section">
             <h3>Payment received</h3>
+            <label class="form-field">Payment status<select id="invoiceSettlement"><option value="paid">Paid in full</option><option value="partial">Partially paid</option></select><small>Use cumulative amounts for split payments. Wallet records the total when fully paid.</small></label>
             <div class="client-invoice-payment-fields">
               <label class="form-field">Date received <span class="required">*</span><input id="invoicePaymentDate" type="date" required /></label>
-              <label class="form-field">Amount received <span class="required">*</span><input id="invoiceAmountReceived" type="number" min="0" step="any" required /></label>
+              <label class="form-field">Total received <span class="required">*</span><input id="invoiceAmountReceived" type="number" min="0" step="any" required /></label>
               <label class="form-field">Currency<select id="invoicePaymentCurrency"><option value="USD">USD</option><option value="PHP">PHP</option></select></label>
               <label class="form-field">Net amount in PHP<input id="invoiceAmountReceivedPhp" type="number" min="0" step="any" /><small>PHP credited after conversion.</small></label>
               <label class="form-field">Payment method<select id="invoicePaymentMethod"><option value="">Select method</option><option>Wise</option><option>PayPal</option><option>Payoneer</option><option>GCash</option><option>MariBank</option><option>Bank transfer</option><option>Other</option></select></label>
@@ -1923,12 +1953,16 @@
             <div class="invoice-section-tabs" role="tablist" aria-label="Invoice sections"><button type="button" role="tab" id="invoiceTab-billing" data-invoice-tab="billing" aria-controls="invoiceSection-billing" aria-selected="true" tabindex="0">Billing</button><button type="button" role="tab" id="invoiceTab-edit" data-invoice-tab="edit" aria-controls="invoiceSection-edit" aria-selected="false" tabindex="-1">Invoice</button><button type="button" role="tab" id="invoiceTab-business" data-invoice-tab="business" aria-controls="invoiceSection-business" aria-selected="false" tabindex="-1">Branding</button><button type="button" role="tab" id="invoiceTab-payment" data-invoice-tab="payment" aria-controls="invoiceSection-payment" aria-selected="false" tabindex="-1">Payment</button><button type="button" role="tab" id="invoiceTab-schedule" data-invoice-tab="schedule" aria-controls="invoiceSection-schedule" aria-selected="false" tabindex="-1">Schedule</button><button type="button" role="tab" id="invoiceTab-drafts" data-invoice-tab="drafts" aria-controls="invoiceSection-drafts" aria-selected="false" tabindex="-1">Drafts</button></div>
             <div class="invoice-check-content">
 
-<div id="invoiceSection-billing" role="tabpanel" aria-labelledby="invoiceTab-billing" data-invoice-panel="billing">              <section class="invoice-check-section"><h3>Billing week</h3><label class="form-field">Week starting (Monday)<input type="date" id="invoiceCheckWeek" required /></label><p class="settings-copy" id="invoiceCheckPeriod"></p><button type="button" class="button button-secondary" id="invoiceCheckNewWeek" hidden>Choose another week</button></section>
-              <section class="invoice-check-section"><h3>Billing basis</h3><div class="invoice-check-grid"><label class="form-field">Calculate using<select id="invoiceCheckBasis"><option value="logged">Logged hours</option><option value="weekly">Fixed weekly fee</option><option value="agreed">Agreed weekly hours</option></select></label><label class="form-field">Currency<select id="invoiceCheckCurrency"><option>USD</option><option>PHP</option><option>EUR</option><option>GBP</option><option>AUD</option><option>CAD</option></select></label><label class="form-field"><span id="invoiceCheckRateLabel">Hourly rate</span><input id="invoiceCheckRate" type="number" min="0.01" step="0.01" required /></label><label class="form-field">Payment terms (days)<input id="invoiceCheckTerms" type="number" min="0" max="90" step="1" value="7" /></label></div><div class="invoice-duration-presets" aria-label="Weekly schedule presets"><button type="button" class="button button-secondary" data-invoice-weekly-hours="20">20 hours / 5 days</button><button type="button" class="button button-secondary" data-invoice-weekly-hours="40">40 hours / 5 days</button></div><div class="invoice-check-grid"><label class="form-field">Hours per week<input id="invoiceCheckWeeklyHours" type="number" min="0.01" max="168" step="0.01" placeholder="20 or 40" /></label><label class="form-field">Workdays per week<input id="invoiceCheckWorkdays" type="number" min="1" max="7" step="1" value="5" /></label></div><div id="invoiceCheckHourlyCalculation" class="invoice-hourly-calculation" hidden><span>Weekly total</span><strong id="invoiceCheckWeeklyTotal"></strong><small id="invoiceCheckHourlyBreakdown"></small><button type="button" class="button button-secondary" id="applyInvoiceHourlyCalculation" hidden>Apply hourly calculation — replace service lines</button></div><p class="settings-copy" id="invoiceCheckDurationSummary" role="status" aria-live="polite"></p><label class="form-field">Service description<input id="invoiceCheckService" maxlength="160" required /></label></section>
+<div id="invoiceSection-billing" role="tabpanel" aria-labelledby="invoiceTab-billing" data-invoice-panel="billing">              <section class="invoice-check-section"><h3>Billing period</h3><div class="invoice-check-grid">
+<label class="form-field">Frequency<select id="invoiceCheckFrequency"><option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="monthly">Monthly</option></select></label>
+<label class="form-field">Date in period<input type="date" id="invoiceCheckWeek" required /></label></div><label class="form-field" id="invoiceAnchorField" hidden>First week of a two-week cycle<input id="invoiceCheckAnchor" type="date" /></label><p class="settings-copy" id="invoiceCheckPeriod"></p><button type="button" class="button button-secondary" id="invoiceCheckNewWeek" hidden>Choose another period</button></section>
+              <section class="invoice-check-section"><h3>Billing basis</h3><div class="invoice-check-grid"><label class="form-field">Calculate using<select id="invoiceCheckBasis"><option value="logged">Logged hours</option><option value="weekly">Fixed fee per period</option><option value="agreed">Agreed weekly hours</option></select></label><label class="form-field">Currency<select id="invoiceCheckCurrency"><option>USD</option><option>PHP</option><option>EUR</option><option>GBP</option><option>AUD</option><option>CAD</option></select></label><label class="form-field"><span id="invoiceCheckRateLabel">Hourly rate</span><input id="invoiceCheckRate" type="number" min="0.01" step="0.01" required /></label><label class="form-field">Payment terms (days)<input id="invoiceCheckTerms" type="number" min="0" max="90" step="1" value="7" /></label></div><div class="invoice-duration-presets" aria-label="Weekly schedule presets"><button type="button" class="button button-secondary" data-invoice-weekly-hours="20">20 hours / 5 days</button><button type="button" class="button button-secondary" data-invoice-weekly-hours="40">40 hours / 5 days</button></div><div class="invoice-check-grid"><label class="form-field">Hours per week<input id="invoiceCheckWeeklyHours" type="number" min="0.01" max="168" step="0.01" placeholder="20 or 40" /></label><label class="form-field">Workdays per week<input id="invoiceCheckWorkdays" type="number" min="1" max="7" step="1" value="5" /></label></div><div id="invoiceCheckHourlyCalculation" class="invoice-hourly-calculation" hidden><span>Weekly total</span><strong id="invoiceCheckWeeklyTotal"></strong><small id="invoiceCheckHourlyBreakdown"></small><button type="button" class="button button-secondary" id="applyInvoiceHourlyCalculation" hidden>Apply hourly calculation — replace service lines</button></div><p class="settings-copy" id="invoiceCheckDurationSummary" role="status" aria-live="polite"></p><label class="form-field">Service description<input id="invoiceCheckService" maxlength="160" required /></label></section>
 </div>
               <div id="invoiceSection-business" role="tabpanel" aria-labelledby="invoiceTab-business" data-invoice-panel="business"><section class="invoice-check-section" id="invoiceCheckBusiness"><h3>Your business & branding</h3><div class="invoice-check-logo"><img id="invoiceCheckLogoPreview" alt="Your invoice logo" hidden /><button class="button button-secondary invoice-logo-upload" id="invoiceCheckChooseLogo" type="button"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i><span>Choose logo</span></button><input id="invoiceCheckLogoData" type="hidden" /><input id="invoiceCheckLogo" type="file" accept="image/png,image/jpeg,image/webp" hidden /><button class="button button-secondary invoice-logo-remove" id="invoiceCheckRemoveLogo" type="button" aria-label="Remove logo" title="Remove logo"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></div><div class="invoice-check-grid"><label class="form-field">Business / full name<input id="invoiceCheckBusinessName" maxlength="160" required /></label><label class="form-field">Business email<input id="invoiceCheckBusinessEmail" type="email" maxlength="200" required /></label></div><label class="form-field">Business address<textarea id="invoiceCheckBusinessAddress" maxlength="500" rows="2"></textarea></label><div class="invoice-check-grid"><label class="form-field">Phone (optional)<input id="invoiceCheckBusinessPhone" type="tel" maxlength="80" /></label></div></section></div>
               <div id="invoiceSection-payment" role="tabpanel" aria-labelledby="invoiceTab-payment" data-invoice-panel="payment"><section class="invoice-check-section" id="invoiceCheckPayment"><h3>Payment instructions</h3><label class="form-field">Payment method<select id="invoiceCheckPaymentMethod"><option value="">Choose a method</option><option>Wise</option><option>PayPal</option><option>Payoneer</option><option>Bank transfer</option><option>GCash</option><option>MariBank</option><option>Other</option></select></label><label class="form-field">Account / payment instructions<textarea id="invoiceCheckPaymentDetails" maxlength="1400" rows="4" placeholder="Account holder, payment email or account details, transfer reference, and any relevant instructions." required></textarea></label><label class="form-field">Notes & terms<textarea id="invoiceCheckNotes" maxlength="1400" rows="3" placeholder="Payment reference, agreed terms, and a short thank-you."></textarea></label></section></div>
-              <div id="invoiceSection-schedule" role="tabpanel" aria-labelledby="invoiceTab-schedule" data-invoice-panel="schedule"><section class="invoice-check-section" id="invoiceCheckSchedule"><h3>Prepare automatically each week</h3><label class="invoice-check-toggle"><input id="invoiceCheckAutomatic" type="checkbox" /> Create a weekly draft and notify me</label><div class="invoice-check-grid"><label class="form-field">Preparation day<select id="invoiceCheckScheduleDay"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label><label class="form-field">Preparation hour<select id="invoiceCheckScheduleHour"></select></label></div><label class="form-field">Billing time zone<input id="invoiceCheckTimezone" maxlength="80" value="Asia/Manila" list="invoiceTimezones" /></label><datalist id="invoiceTimezones"><option value="Asia/Manila"><option value="Asia/Shanghai"><option value="America/New_York"><option value="America/Los_Angeles"><option value="Europe/London"><option value="Australia/Sydney"><option value="UTC"></datalist><p class="settings-copy" id="invoiceCheckAutomationStatus">Checking weekly preparation availability…</p></section></div>
+              <div id="invoiceSection-schedule" role="tabpanel" aria-labelledby="invoiceTab-schedule" data-invoice-panel="schedule"><section class="invoice-check-section" id="invoiceCheckSchedule"><h3>Recurring invoices</h3><label class="invoice-check-toggle"><input id="invoiceCheckAutomatic" type="checkbox" /> Prepare a draft after each billing period</label><div class="invoice-check-grid"><label class="form-field"><span id="invoiceScheduleDayLabel">Preparation day</span><select id="invoiceCheckScheduleDay"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label><label class="form-field">Preparation hour<select id="invoiceCheckScheduleHour"></select></label></div><label class="form-field">Billing time zone<input id="invoiceCheckTimezone" maxlength="80" value="Asia/Manila" list="invoiceTimezones" /></label><datalist id="invoiceTimezones"><option value="Asia/Manila"><option value="Asia/Shanghai"><option value="America/New_York"><option value="America/Los_Angeles"><option value="Europe/London"><option value="Australia/Sydney"><option value="UTC"></datalist><label class="invoice-check-toggle"><input type="checkbox" id="invoiceCheckWork" /> Include completed task titles in notes</label>
+<p class="settings-copy">Only include client-facing task names. Monthly drafts run on the first. Automatic delivery requires separate approval in Invoices.</p>
+<p class="settings-copy" id="invoiceCheckAutomationStatus">Checking availability…</p></section></div>
 <div id="invoiceSection-edit" role="tabpanel" aria-labelledby="invoiceTab-edit" data-invoice-panel="edit">              <section class="invoice-check-section" id="invoiceCheckEditFields" hidden><h3>Edit invoice</h3><div class="invoice-check-grid"><label class="form-field">Invoice number<input id="invoiceCheckNumber" maxlength="60" /></label><label class="form-field">Date issued<input id="invoiceCheckIssueDate" type="date" /></label><label class="form-field">Due date<input id="invoiceCheckDueDate" type="date" /></label><label class="form-field">Bill to<input id="invoiceCheckBillTo" maxlength="200" /></label><label class="form-field">Client email<input id="invoiceCheckClientEmail" type="email" maxlength="200" /></label><label class="form-field">Contact<input id="invoiceCheckClientContact" maxlength="200" /></label></div><label class="form-field">Client billing address<textarea id="invoiceCheckClientAddress" maxlength="500" rows="2"></textarea></label><div id="invoiceCheckLines" class="invoice-check-lines"></div><button id="invoiceCheckAddLine" type="button" class="button button-secondary">Add service line</button><div class="invoice-check-grid"><label class="form-field">Discount (%)<input id="invoiceCheckDiscount" type="number" min="0" max="100" step="0.01" value="0" /></label><label class="form-field">Tax (%) — only if applicable<input id="invoiceCheckTax" type="number" min="0" max="100" step="0.01" value="0" /></label></div><p id="invoiceCheckTotal" class="invoice-check-total" aria-live="polite"></p></section>
 </div>
 <div id="invoiceSection-drafts" role="tabpanel" aria-labelledby="invoiceTab-drafts" data-invoice-panel="drafts">              <section class="invoice-check-section"><h3>Saved drafts</h3><div id="invoiceCheckSavedDrafts"></div></section></div>
@@ -2097,8 +2131,19 @@
     <dialog class="modal world-clock-modal" id="worldClockModal" aria-labelledby="worldClockTitle" aria-describedby="worldClockHelp">
       <form method="dialog" class="world-clock-form">
         <div class="modal-heading"><div><p class="eyebrow">CLIENT TIME ZONES</p><h2 id="worldClockTitle">World clock</h2></div></div>
-        <p class="world-clock-help" id="worldClockHelp">New York, Toronto, Sydney, and London are shown by default. Search a city or country, or choose a country below, to reveal other locations. Times adjust for daylight saving automatically.</p>
-        <div class="world-clock-toolbar"><label><span class="sr-only">Search cities or countries</span><input type="search" id="worldClockSearch" placeholder="Search city or country" /></label><label><span class="sr-only">Filter country</span><select id="worldClockCountry"><option value="">All countries</option><option>Australia</option><option>Canada</option><option>United States</option><option>United Kingdom</option></select></label></div>
+        <div class="clock-views" role="group" aria-label="Clock view">
+          <button type="button" id="worldClockClients" aria-pressed="true">My clients</button>
+          <button type="button" id="worldClockCities" aria-pressed="false">Cities</button>
+        </div>
+        <p class="world-clock-help" id="worldClockHelp"></p>
+        <div class="world-clock-toolbar">
+          <input type="search" id="worldClockSearch" aria-label="Search clients or time zones" placeholder="Search clients or time zones" />
+          <select id="worldClockClientFilter" aria-label="Filter clients">
+            <option value="active">Active clients</option><option value="all">All clients</option>
+            <option value="missing">Time zone not set</option><option value="ended">Ended contracts</option>
+          </select>
+          <select id="worldClockCountry" aria-label="Filter country" hidden></select>
+        </div>
         <p class="world-clock-local" id="worldClockLocalTime"></p>
         <div class="world-clock-grid" id="worldClockGrid" aria-live="off"></div>
         <div class="modal-actions"><button class="button button-secondary" type="submit" value="cancel">Close</button></div>
@@ -2115,9 +2160,9 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
     <script src="/js/gmail-config.js"></script>
     <script src="/js/supabase-config.js"></script>
-    <script src="/js/invoice-engine.js?v=20261111-invoice-summary-layout"></script>
+    <script src="/js/invoice-engine.js?v=billing-2"></script>
     <script src="/js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
-    <script src="/js/invoice-pdf.js?v=20261112-compact-invoice-total"></script>
-    <script src="/js/app.js?v=year-review-1"></script>
+    <script src="/js/invoice-pdf.js?v=billing-2"></script>
+    <script src="/js/app.js?v=client-clocks-1"></script>
   </body>
 </html>

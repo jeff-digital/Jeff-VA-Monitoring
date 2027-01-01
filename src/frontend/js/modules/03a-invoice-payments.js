@@ -36,7 +36,7 @@
 
   function invoicePaymentSummary(invoices) {
     invoices = invoices.filter(invoice => !invoice.invoiceDraft && !invoice.deletedAt);
-    const totals = { invoiced: new Map(), received: new Map(), unpaid: new Map() };
+    const totals = { invoiced: new Map(), received: new Map(), unpaid: new Map(), overdue: new Map() };
     let paidCount = 0;
     invoices.forEach(invoice => {
       const paid = invoicePaymentStatus(invoice) === 'Paid';
@@ -46,18 +46,24 @@
       const amountReceived = invoice.amountReceived === '' || invoice.amountReceived == null ? Number.NaN : Number(invoice.amountReceived);
       if (Number.isFinite(amountInvoiced) && amountInvoiced >= 0) {
         totals.invoiced.set(currency, (totals.invoiced.get(currency) || 0) + amountInvoiced);
-        if (!paid) totals.unpaid.set(currency, (totals.unpaid.get(currency) || 0) + Math.max(0, amountInvoiced - (Number.isFinite(amountReceived) ? amountReceived : 0)));
+        if (!paid) {
+          const balance=Math.max(0,amountInvoiced-(Number.isFinite(amountReceived)?amountReceived:0));
+          totals.unpaid.set(currency,(totals.unpaid.get(currency)||0)+balance);
+          if(invoicePaymentStatus(invoice)==='Overdue')totals.overdue.set(currency,(totals.overdue.get(currency)||0)+balance);
+        }
       }
-      if (paid && Number.isFinite(amountReceived) && amountReceived >= 0) totals.received.set(currency, (totals.received.get(currency) || 0) + amountReceived);
+      if ((paid || invoice.paymentStatus==='partial') && Number.isFinite(amountReceived) && amountReceived >= 0) totals.received.set(currency, (totals.received.get(currency) || 0) + amountReceived);
     });
-    const formatTotals = map => [...map].map(([currency, amount]) => `${invoiceAmount(amount)} ${escapeHtml(currency)}`).join(' · ');
-    return `
-      <div class="client-invoice-payment-summary" aria-label="Invoice payment summary">
-        <div><strong>Billed</strong><span>${formatTotals(totals.invoiced) || '—'}</span><small>${plural(invoices.length, 'invoice')}</small></div>
-        <div><strong>Received</strong><span>${formatTotals(totals.received) || '—'}</span><small>${paidCount} paid</small></div>
-        <div><strong>Outstanding</strong><span>${formatTotals(totals.unpaid) || '—'}</span><small>${invoices.length - paidCount} unpaid${invoices.filter(invoice => invoicePaymentStatus(invoice) === 'Overdue').length ? ` · <span class="client-invoice-overdue-copy">${invoices.filter(invoice => invoicePaymentStatus(invoice) === 'Overdue').length} overdue</span>` : ''}</small></div>
-        ${invoices.some(invoice => invoice.amountInvoiced === '' || invoice.amountInvoiced == null) ? '<small class="client-invoice-payment-hint">Some invoices have no amount</small>' : ''}
-      </div>`;
+    const cards=[
+      ['Billed','invoiced','fa-file-invoice',plural(invoices.length,'invoice')],
+      ['Received','received','fa-circle-check',paidCount+' paid'],
+      ['Outstanding','unpaid','fa-clock',(invoices.length-paidCount)+' unpaid'],
+      ['Overdue','overdue','fa-circle-exclamation',invoices.filter(i=>invoicePaymentStatus(i)==='Overdue').length+' overdue']
+    ];
+    const values=map=>[...map].map(([code,n])=>escapeHtml(code)+' '+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})).join('<br>') || '—';
+    return '<div class="client-invoice-payment-summary" aria-label="Invoice payment summary">'+cards.map(([label,key,icon,count])=>
+      '<div class="billing-'+key+'"><strong><i class="fa-solid '+icon+'" aria-hidden="true"></i> '+label+'</strong><span>'+values(totals[key])+'</span><small>'+count+'</small></div>').join('')+
+      (invoices.some(i=>i.amountInvoiced==null || i.amountInvoiced==='')?'<small class="client-invoice-payment-hint">Totals exclude missing invoice amounts.</small>':'')+'</div>';
   }
 
   function invoicePaymentDetail(invoice) {
@@ -74,8 +80,8 @@
     const invoice = (data.invoices || []).find(item => item.id === invoiceId);
     if (!invoice || invoice.invoiceDraft || invoice.deletedAt) return;
     const client = data.applications.find(item => item.id === invoice.clientId);
-    const salaryAmount = Number(client?.salaryAmount);
-    const amountPrefill = Number.isFinite(salaryAmount) && salaryAmount >= 0 && client?.salaryAmount !== '' ? String(salaryAmount) : '';
+    const amountPrefill = invoice.amountInvoiced ?? '';
+    $('#invoiceSettlement').value=invoice.paymentStatus==='partial'?'partial':'paid';
     const currency = invoice.paymentCurrency || client?.salaryCurrency || 'USD';
     const currencySelect = $('#invoicePaymentCurrency');
     if (![...currencySelect.options].some(option => option.value === currency)) {
@@ -85,10 +91,11 @@
       currencySelect.append(option);
     }
     $('#invoicePaymentForm').dataset.invoiceId = invoice.id;
-    $('#invoicePaymentTitle').textContent = invoice.paidAt ? 'Edit payment' : 'Mark invoice as paid';
+    $('#invoicePaymentForm').dataset.revision = JSON.stringify(invoice);
+    $('#invoicePaymentTitle').textContent = invoice.paidAt ? 'Edit payment' : 'Record payment';
     $('#invoicePaymentSubtitle').textContent = [invoice.invoiceNumber || 'Invoice', client?.clientName].filter(Boolean).join(' · ');
     $('#invoicePaymentOptional').open = Boolean(invoice.paidAt);
-    $('#invoicePaymentDate').value = parseInvoiceDate(invoice.paidAt) || today();
+    $('#invoicePaymentDate').value = parseInvoiceDate(invoice.paidAt || invoice.partialAt) || today();
     $('#invoiceAmountReceived').value = invoice.amountReceived ?? amountPrefill;
     currencySelect.value = currency;
     $('#invoicePaymentFee').value = invoice.paymentFee ?? '';
@@ -109,16 +116,18 @@
       confirmLabel: 'Mark as unpaid',
       danger: true
     }))) return;
-    ['paymentStatus', 'paidAt', 'amountInvoiced', 'amountReceived', 'paymentCurrency', 'paymentFee', 'amountReceivedPhp', 'paymentMethod', 'paymentNote', 'walletAccount']
-      .forEach(field => delete invoice[field]);
-    persist();
+    const updated={...invoice};
+    ['paymentStatus', 'paidAt', 'partialAt', 'amountReceived', 'paymentFee', 'amountReceivedPhp', 'paymentMethod', 'paymentNote', 'walletAccount']
+      .forEach(field => delete updated[field]);
+    try{await commitInvoiceRecords([{key:'invoices',value:updated}]);}
+    catch(error){toast(error.message || 'The payment could not be cleared.');return;}
     const client = data.applications.find(item => item.id === invoice.clientId);
     if (activeView === 'wallet') renderWallet();
     else if (client) renderHiredDetail(client, false);
     showActionResult({ title: 'Payment cleared', message: 'The invoice is marked as unpaid.' });
   }
 
-  $('#invoicePaymentForm').addEventListener('submit', event => {
+  $('#invoicePaymentForm').addEventListener('submit', async event => {
     if (event.submitter?.value === 'cancel') return;
     event.preventDefault();
     const form = event.currentTarget;
@@ -128,6 +137,9 @@
       $('#invoicePaymentModal').close();
       showActionResult({ title: 'Invoice not found', message: 'The invoice could not be found. Refresh the client details and try again.', status: 'error' });
       return;
+    }
+    if(invoice.invoiceDraft || (form.dataset.revision && form.dataset.revision!==JSON.stringify(invoice))){
+      toast('The invoice changed. Reopen the payment form.');return;
     }
     const dateReceived = $('#invoicePaymentDate').value;
     const amountReceivedText = $('#invoiceAmountReceived').value;
@@ -163,11 +175,26 @@
       }
       payment[field] = amount;
     }
+    if($('#invoiceSettlement').value==='partial'){
+      if(!(amountReceived>0 && Number(payment.amountInvoiced)>amountReceived)){
+        $('#invoicePaymentOptional').open=true;
+        toast('Enter the original invoice total and a smaller positive amount received.');return;
+      }
+      payment.paymentStatus='partial';payment.partialAt=dateReceived;payment.paidAt='';
+    }else {
+      if(invoice.paymentStatus==='partial' && amountReceived<Number(payment.amountInvoiced) &&
+        !window.confirm('The total received is below the invoice amount. Settle the remaining balance and stop reminders?'))return;
+      payment.partialAt=invoice.partialAt || '';
+    }
+    const updated={...invoice};
     Object.entries(payment).forEach(([field, value]) => {
-      if (value === '') delete invoice[field];
-      else invoice[field] = value;
+      if (value === '') delete updated[field];
+      else updated[field] = value;
     });
-    persist();
+    $('#saveInvoicePaymentButton').disabled=true;
+    try{await commitInvoiceRecords([{key:'invoices',value:updated}]);}
+    catch(error){toast(error.message || 'Payment could not be saved.');return;}
+    finally{$('#saveInvoicePaymentButton').disabled=false;}
     $('#invoicePaymentModal').close();
     const client = data.applications.find(item => item.id === invoice.clientId);
     if (activeView === 'wallet') renderWallet();

@@ -631,6 +631,7 @@
   }
 
   function setAuthenticated(value) {
+    $('#workspaceShell').hidden = !value;
     if (value) document.body.classList.add('authenticated');
     else {
       document.body.classList.remove('authenticated');
@@ -830,7 +831,7 @@
     transition.hidden = false;
     document.body.classList.add('auth-loading');
     welcomeTransitionStartedAt = performance.now();
-    requestAnimationFrame(() => transition.classList.add('is-visible'));
+    transition.classList.add('is-visible');
   }
 
   function startWelcomeTransition(user) {
@@ -851,8 +852,9 @@
     await new Promise(resolve => setTimeout(resolve, Math.max(0, minimumDuration - elapsed)));
     transition.classList.remove('is-visible');
     transition.classList.add('is-leaving');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    await new Promise(resolve => setTimeout(resolve, reducedMotion ? 0 : 100));
+    // Wait for the overlay itself, never the looping spinner inside it.
+    const fades = transition.getAnimations().filter(animation => animation.transitionProperty === 'opacity');
+    await Promise.allSettled(fades.map(animation => animation.finished));
     transition.hidden = true;
     transition.classList.remove('is-leaving');
     document.body.classList.remove('auth-loading');
@@ -894,7 +896,6 @@
     renderAccountAccess();
     dataReady = false;
     supabaseDataLoaded = false;
-    setAuthenticated(true);
     if (showOverview && activeView !== 'weekly-report') showView('dashboard');
     subscribeToAppState(user.id);
     if (!applyReminderTimer) applyReminderTimer = setInterval(() => {
@@ -972,6 +973,8 @@
       await finishWelcomeTransition();
       initializingUserId = null;
     }
+    if (currentUser?.id !== user.id) return;
+    setAuthenticated(true);
     if (workspaceRenderFailed) return;
     scheduleYearReview();
     if (startupMessage) {
@@ -4231,6 +4234,8 @@
     const sentEmails = sentEmailsForApplication(item);
     const latestInvoice = invoices[0];
     const latestEmail = sentEmails[0];
+    const hasPhone = /[0-9]/.test(item.phone || '');
+    const hasWebsite = item.website && !/^n\/?a$/i.test(item.website.trim());
     const profileImagePath = item.profileImage?.storagePath || '';
     const clientDetailName = [item.contact, item.companyName || item.company || item.clientName]
       .map(value => String(value || '').trim()).filter(Boolean).join(' | ') || 'Active client';
@@ -4239,31 +4244,31 @@
         <div class="client-overview-profile-main">
           <span class="client-overview-profile-photo" data-client-avatar-control>
             <span class="client-overview-profile-avatar"><span aria-hidden="true">${escapeHtml(clientInitials(item.clientName))}</span>${profileImagePath ? `<img class="client-overview-profile-image" data-client-avatar-id="${escapeHtml(item.id)}" data-client-avatar-path="${escapeHtml(profileImagePath)}" alt="${escapeHtml(item.clientName)} profile photo" hidden />` : ''}</span>
-            <button class="client-overview-profile-upload" type="button" data-client-avatar-upload="${escapeHtml(item.id)}" aria-label="${profileImagePath ? 'Change' : 'Upload'} profile photo for ${escapeHtml(item.clientName)}" title="${profileImagePath ? 'Change profile photo' : 'Upload profile photo'}"><i class="fa-solid fa-camera" aria-hidden="true"></i></button>
+            <button class="client-overview-profile-upload" type="button" data-client-avatar-upload="${escapeHtml(item.id)}" aria-label="${profileImagePath ? 'Change' : 'Upload'} profile photo for ${escapeHtml(item.clientName)}" title="${profileImagePath ? 'Change profile photo' : 'Upload profile photo'}"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-camera"/></svg></button>
             <input type="file" accept=".jpg,.jpeg,.jpe,.png,.webp,image/jpeg,image/jpg,image/pjpeg,image/png,image/x-png,image/webp" data-client-avatar-input="${escapeHtml(item.id)}" aria-label="Choose a profile photo for ${escapeHtml(item.clientName)}" hidden />
           </span>
           <div class="client-overview-profile-identity"><span>CLIENT PROFILE</span><div class="client-overview-profile-name"><h3 title="${escapeHtml(clientDetailName)}">${escapeHtml(clientDetailName)}</h3><span class="status-pill ${contractStatusClass}">${escapeHtml(contractStatus)}</span></div><p>${escapeHtml(item.role || 'Client workspace')}</p></div>
         </div>
         <div class="client-overview-profile-facts">
           ${item.email ? `<a href="mailto:${escapeHtml(item.email)}"><i class="fa-regular fa-envelope" aria-hidden="true"></i><span>${escapeHtml(item.email)}</span></a>` : ''}
-          ${item.phone ? `<a href="tel:${escapeHtml(item.phone)}"><i class="fa-solid fa-phone" aria-hidden="true"></i><span>${escapeHtml(item.phone)}</span></a>` : ''}
+          ${hasPhone ? `<a href="tel:${escapeHtml(item.phone)}"><i class="fa-solid fa-phone" aria-hidden="true"></i><span>${escapeHtml(item.phone)}</span></a>` : ''}
           <span><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>${item.contractEndDate ? `Ends ${escapeHtml(formatDate(item.contractEndDate))}` : 'No end date set'}</span></span>
           ${salaryLabel ? `<span><i class="fa-solid fa-coins" aria-hidden="true"></i><span>${escapeHtml(salaryLabel)}</span></span>` : ''}
         </div>
       </article>`;
     renderHiredClientAvatars();
     $('#clientOverviewSummary').innerHTML = `
-      <div class="client-overview-summary-item"><span>Active since</span><strong>${escapeHtml(emailDate(activeSinceDate(item)))}</strong><small>${escapeHtml(contractStatus)} engagement</small></div>
-      <div class="client-overview-summary-item"><span>Onboarding</span><strong id="clientOverviewOnboardingStatus">Checking status</strong><small>Client form response</small></div>
-      <div class="client-overview-summary-item"><span>Invoices</span><strong>${escapeHtml(plural(invoices.length, 'invoice'))}</strong><small>${latestInvoice ? `Last sent ${escapeHtml(emailDate(latestInvoice.sentAt))}` : 'No invoices sent yet'}</small></div>
-      <div class="client-overview-summary-item"><span>Sent Email History</span><strong>${escapeHtml(plural(sentEmails.length, 'email'))}</strong><small>${latestEmail ? `Last sent ${escapeHtml(emailDate(latestEmail.date))}` : 'No emails sent yet'}</small></div>`;
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="contract-info"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-calendar-days"/></svg>Active since</span><strong>${escapeHtml(emailDate(activeSinceDate(item)))}</strong><small>${escapeHtml(contractStatus)} engagement</small></button>
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="onboarding"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-clipboard-check"/></svg>Onboarding</span><strong id="clientOverviewOnboardingStatus">Checking status</strong><small>Client form response</small></button>
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="invoices"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-file-invoice"/></svg>Invoices</span><strong>${escapeHtml(plural(invoices.length, 'invoice'))}</strong><small>${latestInvoice ? `Last sent ${escapeHtml(emailDate(latestInvoice.sentAt))}` : 'No invoices sent yet'}</small></button>
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="email-history"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-paper-plane"/></svg>Sent emails</span><strong>${escapeHtml(plural(sentEmails.length, 'email'))}</strong><small>${latestEmail ? `Last sent ${escapeHtml(emailDate(latestEmail.date))}` : 'No emails sent yet'}</small></button>`;
     const detailsMarkup = fields => fields.filter(([, value]) => value).map(([label, value]) => `
       <div><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`).join('');
     const contactFields = detailsMarkup([
       ['Contact', item.contact && escapeHtml(item.contact)],
       ['Email', item.email && `<a href="mailto:${escapeHtml(item.email)}">${escapeHtml(item.email)}</a>`],
-      ['Phone', item.phone && `<a href="tel:${escapeHtml(item.phone)}">${escapeHtml(item.phone)}</a>`],
-      ['Application Link', item.website && `<a href="${escapeHtml(normalizeUrl(item.website))}" target="_blank" rel="noopener">${escapeHtml(item.website)}</a>`],
+      ['Phone', hasPhone && `<a href="tel:${escapeHtml(item.phone)}">${escapeHtml(item.phone)}</a>`],
+      ['Application link', hasWebsite && `<a href="${escapeHtml(normalizeUrl(item.website))}" target="_blank" rel="noopener">${escapeHtml(item.website)}</a>`],
       ['Social media & websites', clientSocialLinksMarkup(item)],
       ['Location', item.location && escapeHtml(item.location)]
     ]);
@@ -4276,22 +4281,22 @@
     ]);
     $('#hiredDetailGrid').innerHTML = `
       <section class="hired-detail-info-group">
-        <h4>Contact Information</h4>
+        <h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-address-card"/></svg>Contact information</h4>
         ${contactFields ? `<dl>${contactFields}</dl>` : '<p class="client-detail-empty-copy">No contact information has been added.</p>'}
       </section>
       <section class="hired-detail-info-group">
-        <h4>Work Information</h4>
+        <h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-briefcase"/></svg>Work information</h4>
         ${workFields ? `<dl>${workFields}</dl>` : '<p class="client-detail-empty-copy">No work information has been added.</p>'}
       </section>
       <section class="hired-detail-info-group hired-detail-timeline">
-        <h4>Client History</h4>
+        <h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-clock-rotate-left"/></svg>Client history</h4>
         <dl>${detailsMarkup([
           ['Applied', item.appliedDate && escapeHtml(emailDate(item.appliedDate))],
           ['Added', escapeHtml(emailDate(applicationAddedDate(item)))],
           ['Active since', escapeHtml(emailDate(activeSinceDate(item)))]
         ])}</dl>
       </section>
-      ${item.notes ? `<section class="hired-detail-info-group hired-detail-notes"><h4>Notes</h4><p>${escapeHtml(item.notes)}</p></section>` : ''}`;
+      ${item.notes ? `<section class="hired-detail-info-group hired-detail-notes"><h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-note-sticky"/></svg>Notes</h4><p>${escapeHtml(item.notes)}</p></section>` : ''}`;
     $('#clientContractSummary').innerHTML = `
       <dl class="client-contract-facts">
         <div><dt>Status</dt><dd><span class="status-pill ${contractStatusClass}">${escapeHtml(contractStatus)}</span></dd></div>
@@ -4313,22 +4318,32 @@
       <section class="invoice-send-panel client-invoice-panel" aria-labelledby="clientInvoicesTitle">
         <div class="invoice-send-heading">
           <h3 id="clientInvoicesTitle">Invoices</h3>
+          <div class="billing-actions"><button class="button button-secondary" type="button" data-bill="settings"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Billing settings</button><button class="button button-primary" type="button" data-bill="new"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> New invoice</button></div>
         </div>
+        ${invoicePaymentSummary(invoices)}
+        ${billingScheduleBar(item)}
         <div class="client-invoice-switch" role="group" aria-label="Invoice lists">
           <button type="button" data-client-invoice-list="sent" aria-controls="clientInvoiceSentList" aria-pressed="false">All sent <span>${invoices.length}</span></button>
           <button type="button" data-client-invoice-list="unpaid" aria-controls="clientInvoiceSentList" aria-pressed="false">Unpaid <span>${invoices.length - paidCount}</span></button>
+          <button type="button" data-client-invoice-list="overdue" aria-controls="clientInvoiceSentList" aria-pressed="false">Overdue <span>${invoices.filter(i=>invoicePaymentStatus(i)==='Overdue').length}</span></button>
           <button type="button" data-client-invoice-list="paid" aria-controls="clientInvoiceSentList" aria-pressed="false">Paid <span>${paidCount}</span></button>
           <button type="button" data-client-invoice-list="drafts" aria-controls="clientInvoiceDraftList" aria-pressed="false">Drafts <span>${drafts.length}</span></button>
+          <button type="button" data-client-invoice-list="scheduled" aria-controls="clientInvoiceScheduledList" aria-pressed="false">Scheduled <span>${drafts.filter(d=>d.autoDelivery==='scheduled').length}</span></button>
+          <button type="button" data-client-invoice-list="activity" aria-controls="clientInvoiceActivity" aria-pressed="false">Activity</button>
           ${deletedInvoices.length ? `<button type="button" data-client-invoice-list="deleted" aria-controls="clientInvoiceDeletedList" aria-pressed="false">Deleted <span>${deletedInvoices.length}</span></button>` : ''}
         </div>
         <div id="clientInvoiceDraftList" class="client-invoice-draft-list" hidden>
           ${drafts.length ? invoiceDraftRows(item.id, drafts) : '<div class="client-section-empty client-invoice-empty"><h4>No invoice drafts</h4></div>'}
         </div>
+        <div id="clientInvoiceScheduledList" class="client-invoice-draft-list" hidden>
+          ${drafts.some(d=>d.autoDelivery==='scheduled')?invoiceDraftRows(item.id,drafts.filter(d=>d.autoDelivery==='scheduled')):'<div class="client-section-empty client-invoice-empty"><h4>No scheduled emails</h4></div>'}
+        </div>
+        <div id="clientInvoiceActivity" hidden>${billingActivity(item.id)}</div>
         <div id="clientInvoiceDeletedList" class="client-invoice-draft-list" hidden>
           ${deletedInvoices.map(invoice => `<article class="invoice-ready-row"><div><strong>${escapeHtml(invoice.invoiceNumber || 'Invoice')}</strong><span>${invoice.sentAt ? `Sent ${escapeHtml(emailDate(invoice.sentAt))} · ` : ''}Deleted ${escapeHtml(emailDate(invoice.deletedAt))}</span></div></article>`).join('')}
         </div>
         <div id="clientInvoiceSentList" hidden>
-        ${invoices.length ? invoicePaymentSummary(invoices) : ''}
+
         <div class="client-invoice-table-wrap"><table class="client-invoice-table"><thead><tr><th scope="col">Invoice</th><th scope="col">Service</th><th scope="col">Period</th><th scope="col">Sent</th><th scope="col">Due</th><th scope="col">Payment</th></tr></thead><tbody>${invoices.map(invoice => {
           const status = invoicePaymentStatus(invoice);
           const paid = status === 'Paid';
@@ -4342,13 +4357,15 @@
           const paidAmount = invoice.amountReceived === '' || invoice.amountReceived == null ? '' : Number(invoice.amountReceived);
           const paidInfo = [Number.isFinite(paidAmount) ? `${paidAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}${invoice.paymentCurrency ? ` ${String(invoice.paymentCurrency).toUpperCase()}` : ''}` : '', invoice.paymentMethod || ''].filter(Boolean).join(' · ');
           return `
-          <tr data-client-invoice-payment="${paid ? 'paid' : 'unpaid'}">
-            <td data-label="Invoice"><div class="client-invoice-reference" title="${escapeHtml(invoice.fileName || 'Invoice document')}"><strong>${escapeHtml(invoiceNumber)}</strong><span class="status-pill client-invoice-status ${displayedStatus.toLowerCase()}"><i class="fa-solid ${statusIcon}" aria-hidden="true"></i>${escapeHtml(displayedStatus)}</span><span class="client-invoice-table-file">${escapeHtml(invoice.fileName || 'Invoice document')}</span></div></td>
+          <tr data-client-invoice-payment="${displayedStatus.toLowerCase()}">
+            <td data-label="Invoice"><div class="client-invoice-reference" title="${escapeHtml(invoice.fileName || 'Invoice document')}"><strong>${escapeHtml(invoiceNumber)}</strong><span class="status-pill client-invoice-status ${displayedStatus.toLowerCase()}"><i class="fa-solid ${statusIcon}" aria-hidden="true"></i>${invoice.paymentStatus==='partial'&&!paid?'Partial'+(status==='Overdue'?' · overdue':''):escapeHtml(displayedStatus)}</span><span class="billing-amount">${invoice.amountInvoiced!=null && invoice.amountInvoiced!==''?escapeHtml(invoice.paymentCurrency || 'USD')+' '+invoiceAmount(invoice.amountInvoiced):''}${invoice.paymentStatus==='partial'?' · '+invoiceAmount(invoice.amountInvoiced-invoice.amountReceived)+' left':''}</span><span class="client-invoice-table-file">${escapeHtml(invoice.fileName || 'Invoice document')}</span></div></td>
             <td data-label="Service"><span class="client-invoice-cell-text" title="${escapeHtml(invoice.service || '')}">${escapeHtml(invoice.service || '—')}</span></td>
             <td data-label="Period"><span class="client-invoice-cell-text" title="${escapeHtml(invoice.billingPeriod || '')}">${escapeHtml(invoice.billingPeriod || '—')}</span></td>
             <td data-label="Sent">${invoice.sentAt ? escapeHtml(emailDate(invoice.sentAt)) : '—'}</td>
             <td data-label="Due" class="${dueDays !== null && dueDays < 0 && !paid ? 'client-invoice-overdue-copy' : ''}" title="${escapeHtml(!paid ? dueCopy : '')}">${dueDate ? escapeHtml(formatDate(dueDate)) : '—'}</td>
-            <td data-label="Payment"><div class="client-invoice-table-payment">${paid ? `<span class="client-invoice-cell-text" title="${escapeHtml(paidInfo)}">${escapeHtml(paidDate ? formatDate(paidDate) : emailDate(invoice.paidAt))}</span><button class="button button-secondary" type="button" data-invoice-edit-payment="${escapeHtml(invoice.id)}" aria-label="Edit payment for invoice ${escapeHtml(invoiceNumber)}" title="Edit payment">Edit</button><button class="button button-secondary" type="button" data-invoice-mark-unpaid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as unpaid" title="Mark as unpaid">Mark unpaid</button>` : `<button class="button button-secondary" type="button" data-invoice-mark-paid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as paid">Mark as paid</button>`}
+            <td data-label="Payment"><div class="client-invoice-table-payment">${paid ? `<span class="client-invoice-cell-text" title="${escapeHtml(paidInfo)}">${escapeHtml(paidDate ? formatDate(paidDate) : emailDate(invoice.paidAt))}</span><button class="button button-secondary" type="button" data-invoice-edit-payment="${escapeHtml(invoice.id)}" aria-label="Edit payment for invoice ${escapeHtml(invoiceNumber)}" title="Edit payment">Edit</button><button class="button button-secondary" type="button" data-invoice-mark-unpaid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as unpaid" title="Mark as unpaid">Mark unpaid</button>` : `<button class="button button-secondary" type="button" data-invoice-mark-paid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as paid">Record payment</button>`}
+              <button type="button" class="button button-secondary" data-bill="${paid?'receipt':'remind'}" data-id="${escapeHtml(invoice.id)}">${paid?'Receipt PDF':'Remind'}</button>
+              ${paid?'<button type="button" class="button button-secondary" data-bill="email-receipt" data-id="'+escapeHtml(invoice.id)+'">Email receipt</button>':''}
               <button class="button button-secondary client-invoice-delete" type="button" data-invoice-delete="${escapeHtml(invoice.id)}" aria-label="Delete invoice ${escapeHtml(invoiceNumber)}">Delete</button>
             </div></td>
           </tr>`;
@@ -4382,7 +4399,7 @@
     if (!contactSection) return;
     let details = contactSection.querySelector('dl');
     const phoneRow = [...(details?.children || [])].find(row => row.querySelector('dt')?.textContent === 'Phone');
-    if (!item.phone) {
+    if (!/[0-9]/.test(item.phone || '')) {
       phoneRow?.remove();
       return;
     }
@@ -4424,7 +4441,7 @@
         updateClientOnboardingStatus('Not submitted', 'empty');
         target.innerHTML = `
           <div class="client-section-empty client-onboarding-empty">
-            <span class="client-onboarding-empty-icon" aria-hidden="true"><i class="fa-regular fa-clipboard"></i></span>
+            <span class="client-onboarding-empty-icon" aria-hidden="true"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-clipboard-check"/></svg></span>
             <h4>No onboarding submission yet</h4>
             <p>Invite this client from <strong>Actions → Send onboarding form</strong>.</p>
           </div>`;
@@ -4568,12 +4585,14 @@
     const sentList = $('#clientInvoiceSentList');
     $('#clientInvoiceDraftList').hidden = !draftsSelected;
     $('#clientInvoiceDeletedList').hidden = !deletedSelected;
-    sentList.hidden = draftsSelected || deletedSelected;
+    $('#clientInvoiceScheduledList').hidden = list !== 'scheduled';
+    $('#clientInvoiceActivity').hidden = list !== 'activity';
+    sentList.hidden = draftsSelected || deletedSelected || list === 'scheduled' || list === 'activity';
     if (sentList.hidden) return;
 
     let hasMatches = false;
     sentList.querySelectorAll('[data-client-invoice-payment]').forEach(row => {
-      const matches = list === 'sent' || row.dataset.clientInvoicePayment === list;
+      const matches = list === 'sent' || row.dataset.clientInvoicePayment === list || (list==='unpaid' && row.dataset.clientInvoicePayment==='overdue');
       row.hidden = !matches;
       if (matches) hasMatches = true;
     });
@@ -4596,6 +4615,7 @@
     detailPanel.querySelectorAll('[data-client-detail-panel]').forEach(panel => {
       panel.hidden = panel.dataset.clientDetailPanel !== tabName;
     });
+    $('#hiredUploadSection').scrollTop = 0;
     if (tabName === 'tasks') renderClientTasks(hiredEditingId);
   }
 
@@ -6093,6 +6113,10 @@
     if(!parseInvoiceDate(issueDate) || !parseInvoiceDate(dueDate) || dueDate<issueDate || !parseInvoiceDate(startDate) || !parseInvoiceDate(endDate) || endDate<startDate){$('#invoiceDocumentPickerStatus').textContent='Check the dates: due date must follow issue date, and billing end must follow billing start.';return;}
     const amount=$('#invoiceUploadAmount').value.trim();
     if(amount && (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isFinite(Number(amount)))){$('#invoiceDocumentPickerStatus').textContent='Enter a valid invoice amount with at most two decimals.';return;}
+    if((data.invoices || []).some(i=>i.clientId===application.id && i.autoDelivery &&
+        (i.document?.invoiceNumber===invoiceNumber || i.document?.periodStart===startDate && i.document?.periodEnd===endDate))){
+      $('#invoiceDocumentPickerStatus').textContent='Resolve the scheduled invoice in Drafts before uploading a replacement.';return;
+    }
     const matchingDrafts = (data.invoices || []).filter(item => item.invoiceDraft && item.draftStatus !== 'sent'
       && item.clientId === application.id && item.document?.periodStart === startDate && item.document?.periodEnd === endDate
       && String(item.document?.invoiceNumber || '').toLowerCase() === invoiceNumber.toLowerCase());
@@ -6855,7 +6879,7 @@
 
 
   const generatedNotificationTypes = new Set([
-    'invoice-ready', 'task-due-today', 'task-overdue', 'client-task-due-today', 'client-task-overdue',
+    'invoice-ready', 'invoice-due', 'task-due-today', 'task-overdue', 'client-task-due-today', 'client-task-overdue',
     'contract-ending-30', 'contract-ending-14', 'contract-ending-7', 'contract-ended',
     'wallet-payment-due-soon', 'wallet-payment-due-today', 'wallet-payment-overdue',
     'subscription-due-soon', 'subscription-due-today', 'subscription-expired'
@@ -6951,6 +6975,17 @@
     };
     if (globalThis.JeffInvoiceEngine) (data.invoices || []).filter(invoice => invoice.invoiceDraft && invoice.draftStatus!=='sent' && invoice.document?.billTo).forEach(invoice => add(globalThis.JeffInvoiceEngine.readyAlert(invoice)));
     const todayDate = today();
+    for(const invoice of data.invoices || []){
+      if(invoice.invoiceDraft || invoice.deletedAt || invoice.paidAt || !invoice.dueDate)continue;
+      const date=parseInvoiceDate(invoice.dueDate);
+      if(!date)continue;
+      const days=(Date.parse(todayDate)-Date.parse(date))/86400000;
+      if(![-3,0,3,7].includes(days) && days<14)continue;
+      const label=days<0?'due in 3 days':days===0?'due today':days>=14?'needs follow-up':days+' days overdue';
+      add({id:'invoice-due|'+invoice.id+'|'+date+'|'+Math.min(14,days),type:'invoice-due',applicationId:invoice.clientId,
+        clientName:data.applications.find(c=>c.id===invoice.clientId)?.clientName || 'Client',from:'Billing',
+        subject:'Invoice '+invoice.invoiceNumber+' '+label,date:notificationDate(days>=14?new Date(Date.parse(date)+14*86400000).toISOString().slice(0,10):todayDate),urgency:days>0?'overdue':'due-today'});
+    }
     (data.dailyTasks || []).forEach(task => {
       if (!task.id || task.completedAt || task.status === 'done' || !task.taskDate) return;
       if (task.taskDate === todayDate) addTaskAlert(task, { type: 'task-due-today', entityType: 'daily-task', date: task.taskDate });
@@ -7069,7 +7104,7 @@
 
   function notificationCategory(alert) {
     if (alert.type?.startsWith('task-')) return 'daily-tasks';
-    if (alert.type === 'invoice-ready') return 'finance';
+    if (alert.type?.startsWith('invoice-')) return 'finance';
     if (alert.type?.startsWith('wallet-payment-') || alert.type?.startsWith('subscription-')) return 'finance';
     if (alert.type === 'to-apply' || alert.id?.startsWith('to-apply|due|')) return 'to-apply';
     if (alert.type?.startsWith('client-task-') || alert.type?.startsWith('contract-') || ['document-email-reminder', 'onboarding-submission', 'active-client-email', 'active-client-email-review'].includes(alert.type)) return 'active-clients';
@@ -7319,6 +7354,7 @@
         if (submission.timezone) clientTimeZones.set(submission.client_id, submission.timezone);
       });
       updateClientOnlineIndicators();
+      if ($('#worldClockModal')?.open && !$('#worldClockClientFilter').hidden) renderClientClockList();
       data.onboardingSubmissionIds = data.onboardingSubmissionIds || [];
       data.alerts = data.alerts || [];
       const seen = new Set(data.onboardingSubmissionIds);
@@ -7772,7 +7808,7 @@
 
   function invoicePaymentSummary(invoices) {
     invoices = invoices.filter(invoice => !invoice.invoiceDraft && !invoice.deletedAt);
-    const totals = { invoiced: new Map(), received: new Map(), unpaid: new Map() };
+    const totals = { invoiced: new Map(), received: new Map(), unpaid: new Map(), overdue: new Map() };
     let paidCount = 0;
     invoices.forEach(invoice => {
       const paid = invoicePaymentStatus(invoice) === 'Paid';
@@ -7782,18 +7818,24 @@
       const amountReceived = invoice.amountReceived === '' || invoice.amountReceived == null ? Number.NaN : Number(invoice.amountReceived);
       if (Number.isFinite(amountInvoiced) && amountInvoiced >= 0) {
         totals.invoiced.set(currency, (totals.invoiced.get(currency) || 0) + amountInvoiced);
-        if (!paid) totals.unpaid.set(currency, (totals.unpaid.get(currency) || 0) + Math.max(0, amountInvoiced - (Number.isFinite(amountReceived) ? amountReceived : 0)));
+        if (!paid) {
+          const balance=Math.max(0,amountInvoiced-(Number.isFinite(amountReceived)?amountReceived:0));
+          totals.unpaid.set(currency,(totals.unpaid.get(currency)||0)+balance);
+          if(invoicePaymentStatus(invoice)==='Overdue')totals.overdue.set(currency,(totals.overdue.get(currency)||0)+balance);
+        }
       }
-      if (paid && Number.isFinite(amountReceived) && amountReceived >= 0) totals.received.set(currency, (totals.received.get(currency) || 0) + amountReceived);
+      if ((paid || invoice.paymentStatus==='partial') && Number.isFinite(amountReceived) && amountReceived >= 0) totals.received.set(currency, (totals.received.get(currency) || 0) + amountReceived);
     });
-    const formatTotals = map => [...map].map(([currency, amount]) => `${invoiceAmount(amount)} ${escapeHtml(currency)}`).join(' · ');
-    return `
-      <div class="client-invoice-payment-summary" aria-label="Invoice payment summary">
-        <div><strong>Billed</strong><span>${formatTotals(totals.invoiced) || '—'}</span><small>${plural(invoices.length, 'invoice')}</small></div>
-        <div><strong>Received</strong><span>${formatTotals(totals.received) || '—'}</span><small>${paidCount} paid</small></div>
-        <div><strong>Outstanding</strong><span>${formatTotals(totals.unpaid) || '—'}</span><small>${invoices.length - paidCount} unpaid${invoices.filter(invoice => invoicePaymentStatus(invoice) === 'Overdue').length ? ` · <span class="client-invoice-overdue-copy">${invoices.filter(invoice => invoicePaymentStatus(invoice) === 'Overdue').length} overdue</span>` : ''}</small></div>
-        ${invoices.some(invoice => invoice.amountInvoiced === '' || invoice.amountInvoiced == null) ? '<small class="client-invoice-payment-hint">Some invoices have no amount</small>' : ''}
-      </div>`;
+    const cards=[
+      ['Billed','invoiced','fa-file-invoice',plural(invoices.length,'invoice')],
+      ['Received','received','fa-circle-check',paidCount+' paid'],
+      ['Outstanding','unpaid','fa-clock',(invoices.length-paidCount)+' unpaid'],
+      ['Overdue','overdue','fa-circle-exclamation',invoices.filter(i=>invoicePaymentStatus(i)==='Overdue').length+' overdue']
+    ];
+    const values=map=>[...map].map(([code,n])=>escapeHtml(code)+' '+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})).join('<br>') || '—';
+    return '<div class="client-invoice-payment-summary" aria-label="Invoice payment summary">'+cards.map(([label,key,icon,count])=>
+      '<div class="billing-'+key+'"><strong><i class="fa-solid '+icon+'" aria-hidden="true"></i> '+label+'</strong><span>'+values(totals[key])+'</span><small>'+count+'</small></div>').join('')+
+      (invoices.some(i=>i.amountInvoiced==null || i.amountInvoiced==='')?'<small class="client-invoice-payment-hint">Totals exclude missing invoice amounts.</small>':'')+'</div>';
   }
 
   function invoicePaymentDetail(invoice) {
@@ -7810,8 +7852,8 @@
     const invoice = (data.invoices || []).find(item => item.id === invoiceId);
     if (!invoice || invoice.invoiceDraft || invoice.deletedAt) return;
     const client = data.applications.find(item => item.id === invoice.clientId);
-    const salaryAmount = Number(client?.salaryAmount);
-    const amountPrefill = Number.isFinite(salaryAmount) && salaryAmount >= 0 && client?.salaryAmount !== '' ? String(salaryAmount) : '';
+    const amountPrefill = invoice.amountInvoiced ?? '';
+    $('#invoiceSettlement').value=invoice.paymentStatus==='partial'?'partial':'paid';
     const currency = invoice.paymentCurrency || client?.salaryCurrency || 'USD';
     const currencySelect = $('#invoicePaymentCurrency');
     if (![...currencySelect.options].some(option => option.value === currency)) {
@@ -7821,10 +7863,11 @@
       currencySelect.append(option);
     }
     $('#invoicePaymentForm').dataset.invoiceId = invoice.id;
-    $('#invoicePaymentTitle').textContent = invoice.paidAt ? 'Edit payment' : 'Mark invoice as paid';
+    $('#invoicePaymentForm').dataset.revision = JSON.stringify(invoice);
+    $('#invoicePaymentTitle').textContent = invoice.paidAt ? 'Edit payment' : 'Record payment';
     $('#invoicePaymentSubtitle').textContent = [invoice.invoiceNumber || 'Invoice', client?.clientName].filter(Boolean).join(' · ');
     $('#invoicePaymentOptional').open = Boolean(invoice.paidAt);
-    $('#invoicePaymentDate').value = parseInvoiceDate(invoice.paidAt) || today();
+    $('#invoicePaymentDate').value = parseInvoiceDate(invoice.paidAt || invoice.partialAt) || today();
     $('#invoiceAmountReceived').value = invoice.amountReceived ?? amountPrefill;
     currencySelect.value = currency;
     $('#invoicePaymentFee').value = invoice.paymentFee ?? '';
@@ -7845,16 +7888,18 @@
       confirmLabel: 'Mark as unpaid',
       danger: true
     }))) return;
-    ['paymentStatus', 'paidAt', 'amountInvoiced', 'amountReceived', 'paymentCurrency', 'paymentFee', 'amountReceivedPhp', 'paymentMethod', 'paymentNote', 'walletAccount']
-      .forEach(field => delete invoice[field]);
-    persist();
+    const updated={...invoice};
+    ['paymentStatus', 'paidAt', 'partialAt', 'amountReceived', 'paymentFee', 'amountReceivedPhp', 'paymentMethod', 'paymentNote', 'walletAccount']
+      .forEach(field => delete updated[field]);
+    try{await commitInvoiceRecords([{key:'invoices',value:updated}]);}
+    catch(error){toast(error.message || 'The payment could not be cleared.');return;}
     const client = data.applications.find(item => item.id === invoice.clientId);
     if (activeView === 'wallet') renderWallet();
     else if (client) renderHiredDetail(client, false);
     showActionResult({ title: 'Payment cleared', message: 'The invoice is marked as unpaid.' });
   }
 
-  $('#invoicePaymentForm').addEventListener('submit', event => {
+  $('#invoicePaymentForm').addEventListener('submit', async event => {
     if (event.submitter?.value === 'cancel') return;
     event.preventDefault();
     const form = event.currentTarget;
@@ -7864,6 +7909,9 @@
       $('#invoicePaymentModal').close();
       showActionResult({ title: 'Invoice not found', message: 'The invoice could not be found. Refresh the client details and try again.', status: 'error' });
       return;
+    }
+    if(invoice.invoiceDraft || (form.dataset.revision && form.dataset.revision!==JSON.stringify(invoice))){
+      toast('The invoice changed. Reopen the payment form.');return;
     }
     const dateReceived = $('#invoicePaymentDate').value;
     const amountReceivedText = $('#invoiceAmountReceived').value;
@@ -7899,11 +7947,26 @@
       }
       payment[field] = amount;
     }
+    if($('#invoiceSettlement').value==='partial'){
+      if(!(amountReceived>0 && Number(payment.amountInvoiced)>amountReceived)){
+        $('#invoicePaymentOptional').open=true;
+        toast('Enter the original invoice total and a smaller positive amount received.');return;
+      }
+      payment.paymentStatus='partial';payment.partialAt=dateReceived;payment.paidAt='';
+    }else {
+      if(invoice.paymentStatus==='partial' && amountReceived<Number(payment.amountInvoiced) &&
+        !window.confirm('The total received is below the invoice amount. Settle the remaining balance and stop reminders?'))return;
+      payment.partialAt=invoice.partialAt || '';
+    }
+    const updated={...invoice};
     Object.entries(payment).forEach(([field, value]) => {
-      if (value === '') delete invoice[field];
-      else invoice[field] = value;
+      if (value === '') delete updated[field];
+      else updated[field] = value;
     });
-    persist();
+    $('#saveInvoicePaymentButton').disabled=true;
+    try{await commitInvoiceRecords([{key:'invoices',value:updated}]);}
+    catch(error){toast(error.message || 'Payment could not be saved.');return;}
+    finally{$('#saveInvoicePaymentButton').disabled=false;}
     $('#invoicePaymentModal').close();
     const client = data.applications.find(item => item.id === invoice.clientId);
     if (activeView === 'wallet') renderWallet();
@@ -8007,8 +8070,8 @@
     for(const [name,value] of Object.entries({Basis:config.basis,Currency:config.currency,Rate:config.rate,Terms:config.termsDays,Service:config.service,WeeklyHours:config.weeklyHours,Workdays:config.workdays,
       BusinessName:config.issuer.name,BusinessEmail:config.issuer.email,BusinessAddress:config.issuer.address,BusinessPhone:config.issuer.phone,
       PaymentMethod:config.payment.method,PaymentDetails:config.payment.details,Notes:config.notes,Timezone:config.timezone,
-      ScheduleDay:config.schedule.day,ScheduleHour:config.schedule.hour})) invoiceField(name).value=value ?? '';
-    invoiceField('Automatic').checked=config.schedule.enabled;
+      Frequency:config.frequency,Anchor:config.schedule.anchor,ScheduleDay:config.schedule.day,ScheduleHour:config.schedule.hour})) invoiceField(name).value=value ?? '';
+    invoiceField('Automatic').checked=config.schedule.enabled;invoiceField('Work').checked=config.includeWork;
     invoiceCheckLogo=config.issuer.logo;renderInvoiceLogo();
     $('#invoiceCheckBusiness').open=!config.issuer.name || !config.issuer.email;
     $('#invoiceCheckPayment').open=!config.payment.method || !config.payment.details;
@@ -8024,16 +8087,20 @@
     const previous=invoiceClient()?.invoiceSettings;
     const enabled=invoiceField('Automatic').checked;
     if(enabled && !invoiceAutomaticReady) throw new Error('Weekly preparation needs the updated Cloudflare Worker. Manual invoice generation is still available.');
-    return invoiceEngine.validateSettings({basis:invoiceField('Basis').value,rate:invoiceField('Rate').value,currency:invoiceField('Currency').value,
+    return invoiceEngine.validateSettings({frequency:invoiceField('Frequency').value,includeWork:invoiceField('Work').checked,basis:invoiceField('Basis').value,rate:invoiceField('Rate').value,currency:invoiceField('Currency').value,
       weeklyHours:invoiceField('WeeklyHours').value,workdays:invoiceField('Workdays').value,
       service:invoiceField('Service').value,termsDays:invoiceField('Terms').value,timezone:invoiceField('Timezone').value,
       issuer:{name:invoiceField('BusinessName').value,email:invoiceField('BusinessEmail').value,address:invoiceField('BusinessAddress').value,phone:invoiceField('BusinessPhone').value,logo:invoiceCheckLogo},
       payment:{method:invoiceField('PaymentMethod').value,details:invoiceField('PaymentDetails').value,options:invoicePaymentOptions},notes:invoiceField('Notes').value,
-      schedule:{enabled,day:Number(invoiceField('ScheduleDay').value),hour:Number(invoiceField('ScheduleHour').value),enabledAt:enabled?(previous?.schedule?.enabled?previous.schedule.enabledAt:new Date().toISOString()):''}});
+      schedule:{enabled,skipStart:previous?.schedule?.skipStart,anchor:invoiceField('Anchor').value,day:Number(invoiceField('ScheduleDay').value),hour:Number(invoiceField('ScheduleHour').value),enabledAt:enabled?(previous?.schedule?.enabled && (previous.frequency || 'weekly')===invoiceField('Frequency').value?previous.schedule.enabledAt:new Date().toISOString()):''}});
   }
   function updateInvoiceBasis({recalculate=false}={}) {
-    const basis=invoiceField('Basis').value;
-    $('#invoiceCheckRateLabel').textContent=basis==='weekly'?'Agreed weekly fee':'Hourly rate';
+    const basis=invoiceField('Basis').value,frequency=invoiceField('Frequency').value || 'weekly';
+    $('#invoiceAnchorField').hidden=frequency!=='biweekly';
+    invoiceField('ScheduleDay').disabled=frequency==='monthly';
+    $('#invoiceScheduleDayLabel').textContent=frequency==='monthly'?'First day of month':'Preparation day';
+    invoiceField('ScheduleDay').hidden=frequency==='monthly';
+    $('#invoiceCheckRateLabel').textContent=basis==='weekly'?'Fixed fee per period':'Hourly rate';
     try{
       const duration=invoiceEngine.workDuration(invoiceField('WeeklyHours').value,invoiceField('Workdays').value);
       let summary=invoiceEngine.durationLabel(duration);
@@ -8048,7 +8115,7 @@
           invoiceHourlyBillingChanged=true;
           const rows=$('#invoiceCheckLines').querySelectorAll('.invoice-service-editor');
           if(rows.length===1){
-            rows[0].querySelector('[data-invoice-line="quantity"]').value=duration.hoursPerWeek;
+            rows[0].querySelector('[data-invoice-line="quantity"]').value=duration.hoursPerWeek*(frequency==='biweekly'?2:1);
             rows[0].querySelector('[data-invoice-line="rate"]').value=(rate/100).toFixed(2);
             rows[0].querySelector('[data-invoice-line="unit"]').value='hour';
             invoiceHourlyCalculationPending=false;updateInvoiceEditTotal();
@@ -8058,17 +8125,20 @@
       if(basis!=='agreed')invoiceHourlyCalculationPending=false;
       if(invoiceCheckDraft && recalculate && basis==='weekly'){
         const rows=$('#invoiceCheckLines').querySelectorAll('.invoice-service-editor');
-        if(rows.length===1){rows[0].querySelector('[data-invoice-line="quantity"]').value=1;rows[0].querySelector('[data-invoice-line="rate"]').value=invoiceField('Rate').value;rows[0].querySelector('[data-invoice-line="unit"]').value='week';updateInvoiceEditTotal();}
+        if(rows.length===1){rows[0].querySelector('[data-invoice-line="quantity"]').value=1;rows[0].querySelector('[data-invoice-line="rate"]').value=invoiceField('Rate').value;rows[0].querySelector('[data-invoice-line="unit"]').value=frequency==='monthly'?'month':frequency==='biweekly'?'fortnight':'week';updateInvoiceEditTotal();}
       }
       $('#applyInvoiceHourlyCalculation').hidden=!invoiceHourlyCalculationPending;
       if(invoiceCheckDraft && basis!=='agreed')summary+=' · Review and edit the saved service charges below.';
-      else if(basis==='weekly')summary+=' · Billed as the fixed weekly fee.';
+      else if(basis==='weekly')summary+=' · Fixed fee for the entire period.';
       else if(basis==='logged')summary+=' · Billed from saved time entries.';
       $('#invoiceCheckDurationSummary').textContent=summary.replace(/^ · /,'');
     }catch(error){$('#invoiceCheckHourlyCalculation').hidden=true;$('#invoiceCheckDurationSummary').textContent=error.message;}
     if(invoiceEngine.validDate(invoiceField('Week').value)) {
-      const start=invoiceEngine.weekStart(invoiceField('Week').value);invoiceField('Week').value=start;
-      $('#invoiceCheckPeriod').textContent=`${invoiceEngine.formatDate(start)} – ${invoiceEngine.formatDate(invoiceEngine.addDays(start,6))}`;
+      const {start,end}=invoiceCheckDraft?.document?.periodEnd
+        ? {start:invoiceCheckDraft.document.periodStart,end:invoiceCheckDraft.document.periodEnd}
+        : invoiceEngine.period(invoiceField('Week').value,frequency,invoiceField('Anchor').value || undefined);
+      invoiceField('Week').value=start;
+      $('#invoiceCheckPeriod').textContent=invoiceEngine.formatDate(start)+' – '+invoiceEngine.formatDate(end);
     }
   }
   function renderInvoiceLogo() {
@@ -8098,13 +8168,20 @@
   function invoiceDraftRows(clientId, rows=clientInvoiceDrafts(clientId)) {
     return rows.length?rows.map(draft=>{
       let amount='Needs review';try{amount=invoiceEngine.money(invoiceEngine.calculate(draft.document).totalCents,draft.document.currency);}catch{}
-      return `<article class="invoice-ready-row"><div><strong>${escapeHtml(draft.document?.invoiceNumber || 'Invoice draft')}</strong><span>${escapeHtml(invoiceEngine.formatDate(draft.document?.periodStart))} – ${escapeHtml(invoiceEngine.formatDate(draft.document?.periodEnd))}</span><small>${escapeHtml(amount)} · Not sent</small></div><div><button type="button" class="button button-secondary" data-invoice-draft-edit="${escapeHtml(draft.id)}">Edit</button><button type="button" class="button button-primary" data-invoice-draft-preview="${escapeHtml(draft.id)}">Preview</button></div></article>`;
+      const id=escapeHtml(draft.id),state=draft.autoDelivery;
+      const label=state==='scheduled'?'Scheduled · '+new Date(Date.parse(draft.createdAt)+(draft.postponed?86400000:900000)).toLocaleString():state==='sending'?'Sending · check Gmail Sent':draft.deliveryNote || 'Ready for review';
+      return `<article class="invoice-ready-row">
+        <div><strong>${escapeHtml(draft.document?.invoiceNumber || 'Invoice draft')}</strong>
+        <span>${escapeHtml(invoiceEngine.formatDate(draft.document?.periodStart))} – ${escapeHtml(invoiceEngine.formatDate(draft.document?.periodEnd))}</span>
+        <small>${escapeHtml(amount)} · ${escapeHtml(label)}</small></div>
+        <div>${state==='scheduled'&&!draft.postponed&&draft.document.dueDate>draft.document.issueDate?'<button type="button" class="button button-secondary" data-bill="postpone" data-id="'+id+'">Postpone 1 day</button>':''}${state==='sending'?'':state?'<button type="button" class="button button-secondary" data-bill="cancel" data-id="'+id+'">'+(state==='scheduled'?'Cancel send':'Resolve')+'</button>':'<button type="button" class="button button-secondary" data-invoice-draft-edit="'+id+'">Edit</button>'}
+        <button type="button" class="button button-primary" data-invoice-draft-preview="${id}">Preview</button></div></article>`;
     }).join(''):'<p class="settings-copy">No saved drafts.</p>';
   }
   async function refreshInvoiceAutomaticStatus(sequence,{fillProfile=true}={}) {
     invoiceAutomaticReady=false;
     invoiceField('Automatic').disabled=true;
-    $('#invoiceCheckAutomationStatus').textContent='Checking weekly preparation availability…';
+    $('#invoiceCheckAutomationStatus').textContent='Checking schedule availability…';
     const owner=currentUser?.id;
     const initialProfileFields=Object.fromEntries(['BusinessName','BusinessEmail','BusinessAddress','BusinessPhone','PaymentMethod','PaymentDetails','LogoData'].map(name=>[name,invoiceField(name).value]));
     try {
@@ -8133,7 +8210,7 @@
     } catch { /* Manual generation remains available on an older/local server. */ }
     if(sequence!==invoiceCheckSequence || currentUser?.id!==owner) return;
     invoiceField('Automatic').disabled=!invoiceAutomaticReady || Boolean(invoiceCheckDraft);
-    $('#invoiceCheckAutomationStatus').textContent=invoiceAutomaticReady?'Available':'Weekly preparation unavailable.';
+    $('#invoiceCheckAutomationStatus').textContent=invoiceAutomaticReady?'Available':'Recurring preparation unavailable.';
   }
   function openInvoiceCheck(clientId, draftId='') {
     const client=(data.applications || []).find(item=>item.id===clientId);
@@ -8146,17 +8223,21 @@
     if(!activeClientDrawerOpen) openActiveClientActionsDrawer($('#activeClientActionsButton'));
     invoiceFillSettings(invoiceCheckDefaults(client));
     invoiceField('Week').disabled=false;
-    invoiceField('Week').value=invoiceEngine.addDays(invoiceEngine.weekStart(invoiceEngine.localDate(Date.now(),invoiceField('Timezone').value)),-7);
+    invoiceField('Frequency').disabled=invoiceField('Anchor').disabled=Boolean(draftId);
+    const localToday=invoiceEngine.localDate(Date.now(),invoiceField('Timezone').value);
+    if(!client.invoiceSettings?.schedule?.anchor)invoiceField('Anchor').value=invoiceEngine.weekStart(localToday);
+    invoiceField('Week').value=invoiceEngine.addDays(invoiceEngine.period(localToday,invoiceField('Frequency').value,invoiceField('Anchor').value).start,-1);
     $('#invoiceCheckEditFields').hidden=true;$('#invoiceCheckNewWeek').hidden=true;
     for(const name of ['Basis','Rate','Service']) invoiceField(name).disabled=false;
     invoiceField('Terms').disabled=Boolean(draftId);
     $('#saveInvoiceSetup').hidden=false;$('#generateInvoiceDraft').textContent='Generate preview';
     if(draftId) {
       const draft=(data.invoices || []).find(item=>item.id===draftId && item.invoiceDraft && item.clientId===clientId);
+      if(draft?.autoDelivery){toast('Cancel scheduled delivery before editing.');return;}
       if(!draft) {invoiceStatus('This draft is no longer available. Refresh your workspace.',true);return;}
       if(draft.draftStatus==='sent'){toast('This invoice has already been sent. Open invoice history to review it.');return;}
       invoiceCheckDraft=invoiceCopy(draft);const d=draft.document;
-      invoiceFillSettings(invoiceEngine.settings({...client.invoiceSettings,basis:d.basis || client.invoiceSettings?.basis,rate:d.lines?.length===1?d.lines[0].rate:client.invoiceSettings?.rate,weeklyHours:d.workSchedule?.hoursPerWeek ?? '',workdays:d.workSchedule?.daysPerWeek ?? 5,issuer:d.issuer,payment:d.payment,notes:d.notes,currency:d.currency,service:d.service}));
+      invoiceFillSettings(invoiceEngine.settings({...client.invoiceSettings,frequency:d.frequency || "weekly",basis:d.basis || client.invoiceSettings?.basis,rate:d.lines?.length===1?d.lines[0].rate:client.invoiceSettings?.rate,weeklyHours:d.workSchedule?.hoursPerWeek ?? '',workdays:d.workSchedule?.daysPerWeek ?? 5,issuer:d.issuer,payment:d.payment,notes:d.notes,currency:d.currency,service:d.service}));
       invoiceField('Week').value=d.periodStart;invoiceField('Week').disabled=true;
       for(const [name,value] of Object.entries({Number:invoiceEngine.legacyInvoiceNumber(d.invoiceNumber)?invoiceEngine.nextInvoiceNumber(data.invoices,d.issueDate.slice(0,4)):d.invoiceNumber,IssueDate:d.issueDate,DueDate:d.dueDate,BillTo:d.billTo.name,ClientEmail:d.billTo.email,ClientContact:d.billTo.contact,ClientAddress:d.billTo.address,Discount:d.discountPercent || 0,Tax:d.taxPercent || 0})) invoiceField(name).value=value ?? '';
       renderInvoiceEditLines(d.lines);$('#invoiceCheckEditFields').hidden=false;$('#invoiceCheckNewWeek').hidden=false;
@@ -8274,7 +8355,7 @@
     if(isContractEnded(client) && config.schedule.enabled) throw new Error('Disable weekly preparation for an ended contract.');
     await commitInvoiceRecords([{key:'applications',value:{...client,invoiceSettings:config}}]);
     if(typeof browserDrafts!=='undefined')browserDrafts.clearForm('invoiceCheckForm');
-    markActiveClientDrawerFormClean('invoice-check');invoiceStatus('Setup saved.');
+    markActiveClientDrawerFormClean('invoice-check');renderHiredDetail(invoiceClient(),false);invoiceStatus('Setup saved.');
   }));
   $('#invoiceCheckForm').addEventListener('submit',event=>{
     event.preventDefault();
@@ -8282,19 +8363,22 @@
       const client=invoiceClient();let draft;
       if(invoiceCheckDraft) {
         const current=(data.invoices || []).find(item=>item.id===invoiceCheckDraft.id);
-        if(!current || current.updatedAt!==invoiceCheckDraft.updatedAt)throw new Error('This invoice changed on another device. Reopen it before saving.');
+        if(!current || current.autoDelivery || current.draftStatus==='sent' || current.updatedAt!==invoiceCheckDraft.updatedAt)throw new Error('This invoice changed on another device. Reopen it before saving.');
         draft={...current,document:invoiceReadDocument(),updatedAt:new Date().toISOString()};
         const changes=[{key:'invoices',value:draft}];
-        if(invoiceHourlyBillingChanged && draft.document.basis==='agreed'){
+        if(invoiceHourlyBillingChanged && draft.document.basis==='agreed' && (client.invoiceSettings?.frequency || 'weekly')===(draft.document.frequency || 'weekly')){
           const config=invoiceEngine.validateSettings({...invoiceEngine.settings(client.invoiceSettings || {}),basis:'agreed',rate:invoiceField('Rate').value,weeklyHours:invoiceField('WeeklyHours').value,workdays:invoiceField('Workdays').value,currency:invoiceField('Currency').value,
             issuer:client.invoiceSettings?.issuer?.name?client.invoiceSettings.issuer:draft.document.issuer,payment:client.invoiceSettings?.payment?.details?client.invoiceSettings.payment:draft.document.payment});
           changes.push({key:'applications',value:{...client,invoiceSettings:config}});
         }
         await commitInvoiceRecords(changes);
       } else {
-        const config=invoiceReadSettings(),start=invoiceEngine.weekStart(invoiceField('Week').value),id=await invoiceEngine.draftId(clientId,start);
+        const config=invoiceReadSettings(),{start,end}=invoiceEngine.period(invoiceField('Week').value,config.frequency,config.schedule.anchor),id=await invoiceEngine.draftId(clientId,start);
+        const conflict=(data.invoices || []).find(item=>invoiceEngine.overlaps(item,clientId,start,end) && (!item.invoiceDraft || item.document?.periodStart!==start || item.document?.periodEnd!==end));
+        if(conflict)throw new Error('This period overlaps invoice '+(conflict.invoiceNumber || conflict.document?.invoiceNumber || '')+'. Review it before generating another.');
         const existing = clientInvoiceDrafts(clientId).find(item => item.id === id || item.document?.periodStart === start);
         if(existing){
+          if(existing.autoDelivery)throw new Error('Review the scheduled draft in Invoices before making changes.');
           markActiveClientDrawerFormClean('invoice-check');
           if(existing.draftStatus!=='sent' && config.basis==='agreed'){
             $('#invoiceDraftPreviewModal').close();openInvoiceCheck(clientId,existing.id);
@@ -8346,6 +8430,14 @@
     }catch(error){invoiceStatus(error.message,true);}finally{event.target.value='';}
   });
   $('#invoiceCheckRemoveLogo').addEventListener('click',()=>{invoiceLogoSequence++;invoiceCheckLogo='';renderInvoiceLogo();});
+  for(const name of ['Frequency','Anchor'])invoiceField(name).addEventListener('change',()=>{
+    if(invoiceCheckDraft)return;
+    const date=invoiceEngine.localDate(Date.now(),invoiceField('Timezone').value);
+    const anchor=invoiceField('Anchor').value || date;
+    invoiceField('Anchor').value=invoiceEngine.weekStart(anchor);
+    invoiceField('Week').value=invoiceEngine.addDays(invoiceEngine.period(date,invoiceField('Frequency').value,anchor).start,-1);
+    updateInvoiceBasis();
+  });
   $('#invoiceCheckBasis').addEventListener('change',()=>updateInvoiceBasis({recalculate:true}));$('#invoiceCheckWeek').addEventListener('change',updateInvoiceBasis);
   for(const name of ['WeeklyHours','Workdays','Rate','Currency'])invoiceField(name).addEventListener('input',()=>{
     if(name==='WeeklyHours' && Number(invoiceField('WeeklyHours').value)>0)invoiceField('Basis').value='agreed';
@@ -8355,7 +8447,7 @@
     try{
       if(invoiceField('Basis').value!=='agreed')return;
       const duration=invoiceEngine.workDuration(invoiceField('WeeklyHours').value,invoiceField('Workdays').value);
-      const lines=[{description:invoiceField('Service').value,quantity:duration?.hoursPerWeek,rate:invoiceField('Rate').value,unit:'hour'}];invoiceEngine.calculate({lines});
+      const lines=[{description:invoiceField('Service').value,quantity:duration?.hoursPerWeek*(invoiceField('Frequency').value==='biweekly'?2:1),rate:invoiceField('Rate').value,unit:'hour'}];invoiceEngine.calculate({lines});
       renderInvoiceEditLines(lines);
       invoiceHourlyCalculationPending=false;updateInvoiceBasis({recalculate:true});
     }catch(error){invoiceStatus(error.message,true);}
@@ -8381,7 +8473,7 @@
     const owner=currentUser?.id;
     try {
       const updated=invoiceCopy(draft),client=(data.applications || []).find(item=>item.id===draft.clientId);
-      if(!invoiceEngine.settings({issuer:updated.document.issuer}).issuer.logo){
+      if(!draft.autoDelivery && !invoiceEngine.settings({issuer:updated.document.issuer}).issuer.logo){
         updated.document.issuer.logo=invoiceEngine.settings({issuer:client?.invoiceSettings?.issuer || {}}).issuer.logo
           || (invoiceProfileOwner===owner?invoiceProfile?.issuer?.logo:'') || await readInvoiceBrandLogo();
         if(!updated.document.issuer.logo)throw new Error('The invoice logo could not load. Reconnect and open the preview again.');
@@ -8400,7 +8492,8 @@
       $('#invoiceDraftPreviewContent').innerHTML=invoiceEngine.html(draft.document);
       $('#invoiceDraftPreviewTitle').textContent=draft.document.invoiceNumber;
       $('#invoiceDraftWarnings').textContent=(draft.document.warnings || []).join(' ');
-      $('#invoiceDraftPreviewStatus').textContent='Ready for review · Not sent';
+      $('#invoiceDraftPreviewStatus').textContent=draft.autoDelivery?'Automatic delivery pending. Cancel it before editing or sending manually.':'Ready for review · Not sent';
+      $('#emailInvoiceDraft').disabled=$('#editInvoiceDraft').disabled=Boolean(draft.autoDelivery);
       if(!$('#invoiceDraftPreviewModal').open)$('#invoiceDraftPreviewModal').showModal();
     }catch(error){if(currentUser?.id===owner && previewSequence===invoicePreviewSequence)toast(error.message || 'This draft needs review.');}
   }
@@ -8415,7 +8508,7 @@
     if(!invoicePreviewSnapshot)return;
     try {
       const draft=(data.invoices || []).find(item=>item.id===invoicePreviewSnapshot.id && item.invoiceDraft);
-      if(!draft || draft.updatedAt!==invoicePreviewSnapshot.updatedAt)throw new Error('This invoice changed. Reopen its preview before preparing the email.');
+      if(!draft || draft.autoDelivery || draft.updatedAt!==invoicePreviewSnapshot.updatedAt)throw new Error('This invoice changed. Reopen its preview before preparing the email.');
       const client=(data.applications || []).find(item=>item.id===draft.clientId);
       if(!client)throw new Error('The client is no longer available.');
       const d=invoiceEngine.validateDocument(draft.document);
@@ -8433,6 +8526,209 @@
     const preview=event.target.closest('[data-invoice-draft-preview]'),edit=event.target.closest('[data-invoice-draft-edit]');
     if(preview)openInvoiceDraftPreview(preview.dataset.invoiceDraftPreview);
     else if(edit){const draft=(data.invoices || []).find(item=>item.id===edit.dataset.invoiceDraftEdit);if(draft)openInvoiceCheck(draft.clientId,draft.id);}
+  });
+
+  function billingActivity(clientId) {
+    const events=[];
+    for(const invoice of data.invoices || []){
+      if(invoice.clientId!==clientId)continue;
+      const number=invoice.document?.invoiceNumber || invoice.invoiceNumber || 'Invoice';
+      const add=(date,label)=>{
+        if(date && Number.isFinite(Date.parse(date)))events.push({date,label,number});
+      };
+      if(invoice.invoiceDraft)add(invoice.createdAt,'Draft created');
+      else {
+        add(invoice.sentAt,'Invoice sent');
+        add(invoice.partialAt,'Partial payment recorded');
+        add(invoice.paidAt,'Payment received');
+        add(invoice.deletedAt,'Invoice deleted');
+      }
+    }
+    for(const email of data.emails || []){
+      if(email.applicationId===clientId && email.direction==='sent' && email.subject?.startsWith('Payment reminder for invoice ')){
+        events.push({date:email.date,label:'Reminder sent',number:email.subject.slice('Payment reminder for invoice '.length)});
+      }
+    }
+    return events.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).map(event=>
+      '<div class="billing-event"><strong>'+escapeHtml(event.number)+'</strong><span>'+event.label+'</span><time>'+
+      escapeHtml(invoiceEngine.validDate(event.date)?invoiceEngine.formatDate(event.date):new Date(event.date).toLocaleString())+'</time></div>'
+    ).join('') || '<p class="settings-copy">No billing activity yet.</p>';
+  }
+  function billingScheduleBar(client) {
+    const config=client.invoiceSettings;
+    const enabled=config?.schedule?.enabled && !isContractEnded(client);
+    let detail='Create an invoice or set a recurring schedule.', next='';
+    if(enabled){
+      try {
+        const run=invoiceEngine.scheduleWindow(config);
+        const frequency={weekly:'Weekly',monthly:'Monthly',biweekly:'Every two weeks'}[config.frequency || 'weekly'];
+        const nextDate=config.schedule.skipStart===run.nextStart?'Next period skipped':'Next draft '+invoiceEngine.formatDate(run.nextDate);
+        detail=frequency+' · '+nextDate+' · '+String(config.schedule.hour).padStart(2,'0')+':00 '+config.timezone;
+        next=run.nextStart;
+      }catch{detail='Review your saved billing settings.';}
+    }
+    const previous=(data.invoices || []).some(i=>i.clientId===client.id && i.document?.lines && !i.deletedAt);
+    return `<div class="billing-schedule">
+      <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+      <div><strong>${isContractEnded(client)?'Contract ended':enabled?'Recurring drafts':'Manual billing'}</strong>
+      <small>${escapeHtml(isContractEnded(client)?'Recurring billing paused.':detail)}</small></div>
+      <div class="billing-actions">
+        ${previous&&!isContractEnded(client)?'<button type="button" class="button button-secondary" data-bill="duplicate">Copy last invoice</button>':''}
+        ${next?'<button type="button" class="button button-secondary" data-bill="skip" data-start="'+next+'">'+(config.schedule.skipStart===next?'Restore next':'Skip next')+'</button>':''}
+        <button type="button" class="button button-secondary" data-bill="mail"><i class="fa-regular fa-envelope" aria-hidden="true"></i> Email automation</button>
+      </div></div>`;
+  }
+
+  async function billingMailRequest(clientId,body){
+    const auth=requireSupabase().auth;
+    const session=(await auth.getSession()).data?.session;
+    if(!session || session.user.id!==currentUser?.id)throw new Error('Sign in again to manage billing.');
+    const response=await fetch('/api/invoice-check?clientId='+encodeURIComponent(clientId),{
+      method:body?'POST':'GET',headers:{authorization:'Bearer '+session.access_token,'content-type':'application/json'},
+      body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000)
+    });
+    const result=await response.json().catch(()=>null);
+    if(!response.ok || (body?!result?.saved:!result?.signature))throw new Error(result?.error || 'Email automation is unavailable on this server.');
+    return result;
+  }
+
+  let billingMailSession=null;
+  const billingModal=$('#billingMailModal');
+  $('#billingMailClose').addEventListener('click',()=>billingModal.close());
+  billingModal.addEventListener('close',()=>{billingMailSession=null;});
+  async function showBillingMail(client){
+    const current=billingMailSession={id:client.id,owner:currentUser.id};
+    $('#billingMailForm').reset();$('#billingDelivery').disabled=true;$('#billingReminders').disabled=true;
+    $('#billingMailSave').disabled=true;
+    $('#billingMailRecipient').textContent=client.clientName;
+    $('#billingMailStatus').textContent='Checking background Gmail…';
+    billingModal.showModal();
+    try{
+      const result=await billingMailRequest(client.id);
+      if(current!==billingMailSession)return;
+      current.signature=result.signature;
+      $('#billingMailRecipient').textContent=client.clientName+' · '+(result.recipient || 'No client email');
+      $('#billingDelivery').value=result.auto?'auto':'review';
+      $('#billingDelivery').disabled=false;$('#billingReminders').disabled=false;
+      $('#billingReminders').checked=result.reminders;
+      $('#billingMailStatus').textContent=!result.connected?'Background Gmail is unavailable. Check Settings → Automations. You can still turn off delivery.':
+        result.paused?'Delivery paused. Verify the client address and billing settings before saving again.':'Only this client will receive these emails.';
+      $('#billingMailSave').disabled=false;
+    }catch(error){if(current===billingMailSession)$('#billingMailStatus').textContent=error.message;}
+  }
+  $('#billingMailForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const session=billingMailSession;
+    if(!session?.signature || session.owner!==currentUser?.id)return;
+    const auto=$('#billingDelivery').value==='auto',reminders=$('#billingReminders').checked;
+    if(auto || reminders){
+      const emails=[auto?'invoices':'',reminders?'payment reminders':''].filter(Boolean).join(' and ');
+      if(!await appConfirm('Allow Jeff VA to automatically email '+emails+' to '+$('#billingMailRecipient').textContent+'?',{
+        title:'Enable email automation?',confirmLabel:'Enable and save'
+      }))return;
+      if(session!==billingMailSession || session.owner!==currentUser?.id)return;
+    }
+    $('#billingMailSave').disabled=true;
+    try{
+      await billingMailRequest(session.id,{auto,reminders,signature:session.signature});
+      if(session===billingMailSession){
+        billingModal.close();toast('Email preferences saved.');
+        if(!auto && !reminders){
+          for(const invoice of data.invoices.filter(i=>i.clientId===session.id && i.autoDelivery==='scheduled')){
+            invoice.autoDelivery='';invoice.deliveryNote='Manual review';
+          }
+          const client=data.applications.find(c=>c.id===session.id);
+          if(client && hiredEditingId===session.id)renderHiredDetail(client,false);
+        }
+      }
+    }catch(error){if(session===billingMailSession)$('#billingMailStatus').textContent=error.message;}
+    finally{if(session===billingMailSession)$('#billingMailSave').disabled=false;}
+  });
+
+  async function copyLastBill(client){
+    const source=(data.invoices || []).filter(i=>i.clientId===client.id && i.document?.lines && !i.deletedAt)
+      .sort((a,b)=>b.document.periodEnd.localeCompare(a.document.periodEnd))[0]?.document;
+    if(!source || isContractEnded(client))return;
+    const config=invoiceEngine.validateSettings(client.invoiceSettings);
+    if(config.basis==='logged' || config.includeWork){
+      openInvoiceCheck(client.id);
+      invoiceStatus('Generate a fresh preview to use this period’s work instead of copying past tasks.');return;
+    }
+    const {start,end}=invoiceEngine.period(invoiceEngine.addDays(source.periodEnd,1),config.frequency,config.schedule.anchor);
+    if(data.invoices.some(i=>invoiceEngine.overlaps(i,client.id,start,end)))throw new Error('The next period already has an invoice.');
+    if(!await appConfirm(
+      `${client.clientName} · ${formatDate(start)} – ${formatDate(end)}\n\nThe draft will include the same service lines, discounts and taxes. You can review it before sending. No email will be sent now.`,
+      {title:'Copy last invoice?',confirmLabel:'Create draft'}
+    ))return;
+    if(hiredEditingId!==client.id || !data.applications.includes(client))return;
+    if(data.invoices.some(i=>invoiceEngine.overlaps(i,client.id,start,end)))throw new Error('The next period already has an invoice.');
+    const draft=await invoiceEngine.generate(client,[],config,start,new Date().toISOString(),data.invoices);
+    if(data.invoices.some(i=>i.id===draft.id))throw new Error('This invoice already exists.');
+    draft.document=invoiceEngine.validateDocument({...draft.document,lines:source.lines,discountPercent:source.discountPercent,taxPercent:source.taxPercent,warnings:['Copied charges. Verify the amounts before sending.']});
+    await commitInvoiceRecords([{key:'invoices',value:draft}]);
+    renderHiredDetail(client,false);selectClientInvoiceList('drafts');openInvoiceCheck(client.id,draft.id);
+  }
+
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-bill]');
+    if(!button || button.disabled)return;
+    const client=data.applications.find(c=>c.id===hiredEditingId);
+    if(!client)return;
+    const invoice=data.invoices.find(i=>i.clientId===client.id && i.id===button.dataset.id && !i.deletedAt);
+    try{
+      switch(button.dataset.bill){
+        case 'new':openClientInvoiceHub(client.id);break;
+        case 'settings':openInvoiceCheck(client.id);selectInvoiceSection('schedule',true);break;
+        case 'mail':await showBillingMail(client);break;
+        case 'duplicate':await copyLastBill(client);break;
+        case 'skip':{
+          const settings=invoiceCopy(client.invoiceSettings),start=button.dataset.start;
+          settings.schedule.skipStart=settings.schedule.skipStart===start?'':start;
+          await commitInvoiceRecords([{key:'applications',value:{...client,invoiceSettings:settings}}]);
+          renderHiredDetail(data.applications.find(c=>c.id===client.id),false);break;
+        }
+        case 'postpone':
+          if(invoice?.autoDelivery!=='scheduled' || invoice.postponed)return;
+          await commitInvoiceRecords([{key:'invoices',value:{...invoice,postponed:true}}]);
+          renderHiredDetail(client,false);$('#invoiceHubDrafts').innerHTML=invoiceDraftRows(client.id);$('#invoiceCheckSavedDrafts').innerHTML=invoiceDraftRows(client.id);break;
+        case 'cancel':
+          if(!invoice?.invoiceDraft || !['scheduled','review'].includes(invoice.autoDelivery))return;
+          if(invoice.autoDelivery==='review'){
+            if(!await appConfirm('Check your Sent folder in Gmail first. Continue only if the invoice was not sent.',{
+              title:'Return to manual review?',confirmLabel:'Return to review'
+            }))return;
+            if(!data.invoices.includes(invoice) || invoice.autoDelivery!=='review')return;
+          }
+          await commitInvoiceRecords([{key:'invoices',value:{...invoice,autoDelivery:'',deliveryNote:'Manual review',updatedAt:new Date().toISOString()}}]);
+          renderHiredDetail(client,false);$('#invoiceHubDrafts').innerHTML=invoiceDraftRows(client.id);$('#invoiceCheckSavedDrafts').innerHTML=invoiceDraftRows(client.id);break;
+        case 'remind':
+          if(!invoice || invoice.paidAt || invoice.invoiceDraft)return;
+          if(!client.email)return toast('Add the client’s email first.');
+          openPlainClientEmailComposer(client,false,true);
+          $('#composeSubject').value='Payment reminder for invoice '+invoice.invoiceNumber;
+          $('#composeBody').value='Hello,\n\nA friendly reminder about invoice '+invoice.invoiceNumber+(invoice.dueDate?' (due '+invoice.dueDate+')':'')+'. If you have already paid, please disregard this message.\n\nThank you.';
+          break;
+        case 'email-receipt':
+        case 'receipt':{
+          if(!invoice?.paidAt || invoice.invoiceDraft)return;
+          const source=data.invoices.find(i=>i.clientId===client.id && i.id===invoice.sourceDraftId)?.document;
+          const issuer=source?.issuer || client.invoiceSettings?.issuer || {};
+          const logo=issuer.logo || await readInvoiceBrandLogo();
+          const pdf=window.JeffInvoicePdf.receipt(invoice,client.clientName,{...issuer,logo},window.jspdf?.jsPDF,invoiceEngine);
+          const fileName='receipt-'+String(invoice.invoiceNumber).replace(/[^a-z0-9_-]/gi,'_')+'.pdf';
+          if(button.dataset.bill==='receipt'){pdf.save(fileName);break;}
+          if(!client.email)return toast('Add the client’s email first.');
+          if(hiredEditingId!==client.id || !data.invoices.includes(invoice) || !invoice.paidAt)return toast('Reopen the invoice to check the payment.');
+          openPlainClientEmailComposer(client,false,true);
+          composeAttachmentFile=new File([pdf.output('arraybuffer')],fileName,{type:'application/pdf'});
+          $('#composeSubject').value='Payment receipt for invoice '+invoice.invoiceNumber;
+          $('#composeBody').value='Hello,\n\nThank you for your payment. I’ve attached the receipt for invoice '+invoice.invoiceNumber+'.\n\nThank you,\n'+(issuer.name || 'Jeff VA');
+          updateComposeAttachmentDisplay();
+          setEmailComposeStatus('Review the receipt and recipient before sending.');
+          break;
+        }
+      }
+    }catch(error){toast(error.message || 'Could not update billing.');}
   });
 
   // --- Gmail sync ---
@@ -9412,7 +9708,7 @@
       }
       if(composedInvoice.sourceDraftId){
         const saved=(data.invoices || []).find(item=>item.id===composedInvoice.sourceDraftId);
-        if(!saved || saved.draftStatus==='sent' || saved.updatedAt!==composedInvoice.sourceDraftUpdatedAt){setEmailComposeStatus('This invoice changed. Reopen its preview and prepare the email again.','error');return;}
+        if(!saved || saved.autoDelivery || saved.draftStatus==='sent' || saved.updatedAt!==composedInvoice.sourceDraftUpdatedAt){setEmailComposeStatus('This invoice changed. Reopen its preview and prepare the email again.','error');return;}
         if(!attachmentFile || attachmentFile.name!==composedInvoice.fileName || (attachmentFile.type || documentContentType(attachmentFile))!==(composedInvoice.sourceAttachmentType || 'application/pdf')){setEmailComposeStatus('The invoice file must be attached. Reopen the invoice to prepare the email again.','error');return;}
       }
     }
@@ -9498,7 +9794,7 @@
       }
       if (composedInvoice) {
         data.invoices = data.invoices || [];
-        const sentAt=new Date().toISOString(), sentInvoice={id:uid(),...composedInvoice,sentAt};
+        const sentAt=new Date().toISOString(), sentInvoice={id:uid(),...composedInvoice,sentAt,recipient:to.trim().toLowerCase()};
         data.invoices.unshift(sentInvoice);
         const source=data.invoices.find(item=>item.id===composedInvoice.sourceDraftId && item.invoiceDraft);
         if(source){source.draftStatus='sent';source.sentInvoiceId=sentInvoice.id;source.sentAt=sentAt;source.updatedAt=sentAt;}
@@ -10438,6 +10734,7 @@
   function rowToInvoice(row) {
     const invoice = { ...row };
     if (String(row.paymentStatus || '').toLowerCase() === 'paid') invoice.paymentStatus = 'paid';
+    else if(row.paymentStatus==='partial')invoice.paymentStatus='partial';
     else delete invoice.paymentStatus;
     ['paidAt', 'paymentCurrency', 'paymentMethod', 'paymentNote', 'walletAccount'].forEach(field => {
       if (row[field] === '' || row[field] === null || row[field] === undefined) delete invoice[field];
@@ -10547,7 +10844,7 @@
     const applicationWidths = { id: 38, clientName: 24, status: 16, contractStatus: 16, contractEndDate: 16, contractEndedEmailSentAt: 24, platform: 18, employmentType: 16, salaryType: 16, salaryAmount: 18, hoursPerWeek: 18, contact: 22, role: 24, appliedDate: 16, createdAt: 24, activeAt: 24, activePendingDocument: 20, activePendingEmail: 18, documentEmailPending: 20, documentEmailReminderDate: 20, documentEmailReminderAlertedDate: 24, interviewPriority: 18, interviewDate: 16, interviewLink: 36, interviewAlertDate: 24, followUpDate: 16, automaticFollowUp: 18, followUpProcessedAt: 24, followUpSentAt: 24, notes: 48, email: 30, phone: 18, website: 32, socialMedia: 24, socialLinks: 52, location: 24, documents: 48, updatedAt: 24 };
     const applicationsSheet = createDataSheet(pipelineApplications().map(applicationToRow), APPLICATION_COLUMNS, applicationWidths);
     const activeClientsSheet = createDataSheet(hiredClients().map(applicationToRow), APPLICATION_COLUMNS, applicationWidths);
-    const invoiceColumns = ['id', 'clientId', 'invoiceNumber', 'issueDate', 'billingPeriod', 'dueDate', 'service', 'startDate', 'endDate', 'fileName', 'sentAt', 'deletedAt', 'sourceDraftId', 'paymentStatus', 'paidAt', 'amountInvoiced', 'amountReceived', 'paymentCurrency', 'paymentFee', 'amountReceivedPhp', 'paymentMethod', 'paymentNote', 'walletAccount'];
+    const invoiceColumns = ['id', 'clientId', 'invoiceNumber', 'issueDate', 'billingPeriod', 'dueDate', 'service', 'startDate', 'endDate', 'fileName', 'sentAt', 'deletedAt', 'sourceDraftId', 'recipient', 'paymentStatus', 'partialAt', 'paidAt', 'amountInvoiced', 'amountReceived', 'paymentCurrency', 'paymentFee', 'amountReceivedPhp', 'paymentMethod', 'paymentNote', 'walletAccount'];
     XLSX.utils.book_append_sheet(workbook, applicationsSheet, 'Applications');
     XLSX.utils.book_append_sheet(workbook, activeClientsSheet, 'Active clients');
     XLSX.utils.book_append_sheet(workbook, createDataSheet((data.invoices || []).filter(invoice=>!invoice.invoiceDraft), invoiceColumns, { id: 38, clientId: 38, invoiceNumber: 18, issueDate: 18, billingPeriod: 24, dueDate: 18, service: 34, startDate: 16, endDate: 16, fileName: 34, sentAt: 24, paymentStatus: 16, paidAt: 18, amountInvoiced: 18, amountReceived: 18, paymentCurrency: 18, paymentFee: 16, amountReceivedPhp: 20, paymentMethod: 20, paymentNote: 40 }), 'Invoices');
@@ -11025,7 +11322,10 @@
         renderAlerts();
       }
       closeNotifications();
-      if (alert?.type === 'invoice-ready' && alert.invoiceDraftId) {
+      if (alert?.type === 'invoice-due' || alert?.type === 'invoice-review') {
+        const client=data.applications.find(item=>item.id===alert.applicationId);
+        if(client){showView('hired');renderHiredDetail(client);selectClientDetailTab('invoices');selectClientInvoiceList(alert.type==='invoice-due'?'unpaid':'drafts');}
+      } else if (alert?.type === 'invoice-ready' && alert.invoiceDraftId) {
         const client = data.applications.find(item => item.id === alert.applicationId);
         if (client) { showView('hired'); renderHiredDetail(client); selectClientDetailTab('invoices'); openInvoiceDraftPreview(alert.invoiceDraftId); }
         else toast('The client for this invoice is no longer available.');
@@ -11219,7 +11519,10 @@
     if (!event.target.closest('#exportButton, #backupInput, #settingsButton, #logoutButton')) return;
     closeMobileSidebar();
   });
-  window.addEventListener('resize', closeMobileSidebar);
+  // Tablet browser chrome and keyboards can resize the viewport mid-interaction.
+  for (const breakpoint of ['(max-width: 720px)', '(max-width: 1100px)']) {
+    window.matchMedia(breakpoint).addEventListener('change', () => closeMobileSidebar());
+  }
   const desktopSidebarToggle = $('#desktopSidebarToggle');
   desktopSidebarToggle.addEventListener('click', () => {
     const collapsed = document.body.classList.toggle('sidebar-collapsed');
@@ -12953,6 +13256,11 @@
       selectClientInvoiceList(invoiceList.dataset.clientInvoiceList);
       return;
     }
+    const shortcut = event.target.closest('#clientOverviewSummary [data-client-shortcut]');
+    if (shortcut) {
+      selectClientDetailTab(shortcut.dataset.clientShortcut, true);
+      return;
+    }
     const clientDetailTab = event.target.closest('#hiredDetailPanel [data-client-detail-tab]');
     if (clientDetailTab) {
       selectClientDetailTab(clientDetailTab.dataset.clientDetailTab);
@@ -14093,7 +14401,59 @@
     });
   }
 
+  function clientClockDetails(item) {
+    const name = item.companyName || item.company || item.clientName || item.contact || 'Client';
+    const ended = isContractEnded(item);
+    const submitted = clientTimeZones.get(item.id);
+    if (submitted) {
+      try {
+        clientWorldClockTime(submitted);
+        return { name, ended, zone: submitted, source: 'Onboarding' };
+      } catch { /* Ignore an invalid legacy submission and check the client record. */ }
+    }
+    const zone = followUpTimeZone(item);
+    const saved = [item.clientTimeZone, item.timeZone, item.timezone].includes(zone);
+    return { name, ended, zone, source: zone ? (saved ? 'Client record' : 'Estimated from location') : 'Choose a country and region' };
+  }
+
+  function renderClientClockList() {
+    const filter = $('#worldClockClientFilter').value;
+    const query = $('#worldClockSearch').value.trim().toLowerCase().replaceAll('_', ' ');
+    const rows = hiredClients().map(item => ({ item, ...clientClockDetails(item) }))
+      .filter(({ item, name, zone, ended }) => {
+        if (filter === 'active' && !isActiveContract(item)) return false;
+        if (filter === 'ended' && !ended) return false;
+        if (filter === 'missing' && zone) return false;
+        return [name, item.clientName, item.contact, item.location, zone].join(' ').replaceAll('_', ' ').toLowerCase().includes(query);
+      }).sort((a,b) => a.name.localeCompare(b.name));
+    $('#worldClockGrid').innerHTML = rows.map(({ item, name, zone, source, ended }) =>
+      `<article class="client-clock-row" ${zone ? 'data-world-clock-zone="' + escapeHtml(zone) + '"' : ''}>
+        <div><strong>${escapeHtml(name)}</strong><small>${ended ? 'Contract ended' : escapeHtml(item.contact || item.role || '')}</small></div>
+        <div><strong>${escapeHtml(zone || 'Not set')}</strong><small>${source}</small></div>
+        ${zone ? '<div class="client-clock-time"><time></time><small><span data-world-clock-date></span> · <span data-world-clock-offset></span></small></div>'
+          : '<button class="button button-secondary" type="button" data-clock-location="' + escapeHtml(item.id) + '">Edit location</button>'}
+      </article>`).join('') || '<p class="world-clock-empty">No matching clients. Try another filter or search.</p>';
+    updateClientWorldClocks();
+  }
+
+  function selectClockView(clients) {
+    $('#worldClockClients').setAttribute('aria-pressed', String(clients));
+    $('#worldClockCities').setAttribute('aria-pressed', String(!clients));
+    $('#worldClockCountry').hidden = clients;
+    $('#worldClockClientFilter').hidden = !clients;
+    $('#worldClockGrid').classList.toggle('client-clock-list', clients);
+    $('#worldClockHelp').textContent = clients
+      ? 'Client times use onboarding details first. Location estimates may differ from the client’s actual time zone.'
+      : 'Search by city or country. Clocks adjust for daylight saving automatically.';
+    const search = $('#worldClockSearch');
+    search.value = '';
+    search.placeholder = clients ? 'Search clients or time zones' : 'Search city or country';
+    search.setAttribute('aria-label', search.placeholder);
+    renderClientWorldClocks();
+  }
+
   function renderClientWorldClocks() {
+    if (!$('#worldClockClientFilter').hidden) return renderClientClockList();
     const clocks = filterClientWorldClocks($('#worldClockSearch').value, $('#worldClockCountry').value);
     $('#worldClockGrid').innerHTML = clocks.length ? clocks.map(clock => `<article class="world-clock-card" data-world-clock-zone="${escapeHtml(clock.zone)}"><div class="world-clock-card-heading"><strong>${escapeHtml(clock.city)}</strong><small>${escapeHtml(clock.country)}</small></div><time></time><span data-world-clock-date></span><small data-world-clock-offset></small></article>`).join('')
       : '<p class="world-clock-empty">No matching locations. Try a nearby major city or another country.</p>';
@@ -14114,9 +14474,21 @@
 
   $('#openClientWorldClock')?.addEventListener('click', () => {
     const dialog = $('#worldClockModal');
+    $('#worldClockClientFilter').value = 'active';
+    $('#worldClockCountry').value = '';
+    selectClockView(true);
     if (!dialog.open) dialog.showModal();
-    renderClientWorldClocks();
     startClientWorldClock();
+  });
+  $('#worldClockClients').addEventListener('click', () => selectClockView(true));
+  $('#worldClockCities').addEventListener('click', () => selectClockView(false));
+  $('#worldClockClientFilter').addEventListener('change', renderClientWorldClocks);
+  $('#worldClockGrid').addEventListener('click', event => {
+    const button = event.target.closest('[data-clock-location]');
+    if (!button) return;
+    $('#worldClockModal').close();
+    openClientModal(button.dataset.clockLocation, false, true, false, true);
+    $('#clientCountry').focus();
   });
   $('#worldClockSearch')?.addEventListener('input', renderClientWorldClocks);
   $('#worldClockSearch')?.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });

@@ -469,7 +469,59 @@
     });
   }
 
+  function clientClockDetails(item) {
+    const name = item.companyName || item.company || item.clientName || item.contact || 'Client';
+    const ended = isContractEnded(item);
+    const submitted = clientTimeZones.get(item.id);
+    if (submitted) {
+      try {
+        clientWorldClockTime(submitted);
+        return { name, ended, zone: submitted, source: 'Onboarding' };
+      } catch { /* Ignore an invalid legacy submission and check the client record. */ }
+    }
+    const zone = followUpTimeZone(item);
+    const saved = [item.clientTimeZone, item.timeZone, item.timezone].includes(zone);
+    return { name, ended, zone, source: zone ? (saved ? 'Client record' : 'Estimated from location') : 'Choose a country and region' };
+  }
+
+  function renderClientClockList() {
+    const filter = $('#worldClockClientFilter').value;
+    const query = $('#worldClockSearch').value.trim().toLowerCase().replaceAll('_', ' ');
+    const rows = hiredClients().map(item => ({ item, ...clientClockDetails(item) }))
+      .filter(({ item, name, zone, ended }) => {
+        if (filter === 'active' && !isActiveContract(item)) return false;
+        if (filter === 'ended' && !ended) return false;
+        if (filter === 'missing' && zone) return false;
+        return [name, item.clientName, item.contact, item.location, zone].join(' ').replaceAll('_', ' ').toLowerCase().includes(query);
+      }).sort((a,b) => a.name.localeCompare(b.name));
+    $('#worldClockGrid').innerHTML = rows.map(({ item, name, zone, source, ended }) =>
+      `<article class="client-clock-row" ${zone ? 'data-world-clock-zone="' + escapeHtml(zone) + '"' : ''}>
+        <div><strong>${escapeHtml(name)}</strong><small>${ended ? 'Contract ended' : escapeHtml(item.contact || item.role || '')}</small></div>
+        <div><strong>${escapeHtml(zone || 'Not set')}</strong><small>${source}</small></div>
+        ${zone ? '<div class="client-clock-time"><time></time><small><span data-world-clock-date></span> · <span data-world-clock-offset></span></small></div>'
+          : '<button class="button button-secondary" type="button" data-clock-location="' + escapeHtml(item.id) + '">Edit location</button>'}
+      </article>`).join('') || '<p class="world-clock-empty">No matching clients. Try another filter or search.</p>';
+    updateClientWorldClocks();
+  }
+
+  function selectClockView(clients) {
+    $('#worldClockClients').setAttribute('aria-pressed', String(clients));
+    $('#worldClockCities').setAttribute('aria-pressed', String(!clients));
+    $('#worldClockCountry').hidden = clients;
+    $('#worldClockClientFilter').hidden = !clients;
+    $('#worldClockGrid').classList.toggle('client-clock-list', clients);
+    $('#worldClockHelp').textContent = clients
+      ? 'Client times use onboarding details first. Location estimates may differ from the client’s actual time zone.'
+      : 'Search by city or country. Clocks adjust for daylight saving automatically.';
+    const search = $('#worldClockSearch');
+    search.value = '';
+    search.placeholder = clients ? 'Search clients or time zones' : 'Search city or country';
+    search.setAttribute('aria-label', search.placeholder);
+    renderClientWorldClocks();
+  }
+
   function renderClientWorldClocks() {
+    if (!$('#worldClockClientFilter').hidden) return renderClientClockList();
     const clocks = filterClientWorldClocks($('#worldClockSearch').value, $('#worldClockCountry').value);
     $('#worldClockGrid').innerHTML = clocks.length ? clocks.map(clock => `<article class="world-clock-card" data-world-clock-zone="${escapeHtml(clock.zone)}"><div class="world-clock-card-heading"><strong>${escapeHtml(clock.city)}</strong><small>${escapeHtml(clock.country)}</small></div><time></time><span data-world-clock-date></span><small data-world-clock-offset></small></article>`).join('')
       : '<p class="world-clock-empty">No matching locations. Try a nearby major city or another country.</p>';
@@ -490,9 +542,21 @@
 
   $('#openClientWorldClock')?.addEventListener('click', () => {
     const dialog = $('#worldClockModal');
+    $('#worldClockClientFilter').value = 'active';
+    $('#worldClockCountry').value = '';
+    selectClockView(true);
     if (!dialog.open) dialog.showModal();
-    renderClientWorldClocks();
     startClientWorldClock();
+  });
+  $('#worldClockClients').addEventListener('click', () => selectClockView(true));
+  $('#worldClockCities').addEventListener('click', () => selectClockView(false));
+  $('#worldClockClientFilter').addEventListener('change', renderClientWorldClocks);
+  $('#worldClockGrid').addEventListener('click', event => {
+    const button = event.target.closest('[data-clock-location]');
+    if (!button) return;
+    $('#worldClockModal').close();
+    openClientModal(button.dataset.clockLocation, false, true, false, true);
+    $('#clientCountry').focus();
   });
   $('#worldClockSearch')?.addEventListener('input', renderClientWorldClocks);
   $('#worldClockSearch')?.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });

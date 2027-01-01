@@ -1958,11 +1958,12 @@ dialog[open] { overscroll-behavior: contain; }
 }
 
 /* Authentication */
-body:not(.authenticated):not(.workspace-starting) .app-shell { display: none; }
+body:not(.authenticated) #workspaceShell { display: none !important; }
 body.authenticated .login-screen,
 body.workspace-starting .login-screen { display: none; }
 body.auth-loading .login-screen,
-body.auth-loading .app-shell { display: none !important; }
+body.auth-loading #workspaceStartup,
+body.auth-loading #workspaceShell { display: none !important; }
 .login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--theme-action, var(--navy)); }
 .login-card { width: min(430px, 100%); background: var(--theme-surface, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 34px; box-shadow: 0 18px 55px rgba(23,26,22,.08); }
 .login-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; margin-bottom: 28px; }
@@ -2018,30 +2019,21 @@ body.auth-loading .app-shell { display: none !important; }
   #loginScreen .login-system-name { margin-bottom: 12px; }
   #loginScreen .login-form { gap: 8px; }
 }
-/* Keep the navigation and title visible while the workspace data is restored. */
-body.workspace-starting #workspaceShell > .content {
-  display: grid !important;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) !important;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
-body.workspace-starting #workspaceShell > .content > .topbar { grid-area: 1 / 1; }
-body.workspace-starting #workspaceShell > .content > .view {
-  grid-area: 2 / 1;
-  /* The view entrance animation also sets opacity. */
+/* Keep layout available for draft restoration without exposing the workspace. */
+body.workspace-starting #workspaceShell {
   opacity: 0 !important;
   pointer-events: none;
 }
-body.workspace-starting #workspaceShell :is(.nav-count, .hired-header-count, .hired-header-summary) {
-  visibility: hidden;
-}
 .workspace-startup {
-  grid-area: 2 / 1;
+  position: fixed;
+  inset: 0;
+  z-index: 1999;
   display: grid;
-  place-items: center;
-  min-height: 0;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
   padding: 24px;
+  background: var(--color-background, #f5f7fc);
   color: var(--theme-text, #1a2340);
 }
 .workspace-startup[hidden] { display: none; }
@@ -6975,20 +6967,9 @@ body.client-dashboard-drawer-open { overflow: hidden; }
   body:has(#hiredView.active):has(#hiredView.client-focused) .content { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: 12px; height: 100dvh; min-height: 0; padding: 12px 24px 16px; overflow: hidden; }
   body:has(#hiredView.active):has(#hiredView.client-focused) .topbar { min-height: 0; height: 56px; margin: 0; border-bottom: 0; }
   body:has(#hiredView.active):has(#hiredView.client-focused) #hiredView { min-height: 0; overflow: hidden; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-panel { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); height: 100%; min-height: 0; margin: 0; padding: 14px 16px 0; overflow: hidden; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-heading { display: flex; align-items: center; justify-content: space-between; min-height: 48px; gap: 10px; padding: 7px 2px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-identity { text-align: left; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-heading h2 { font-size: 18px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-heading-actions { justify-self: auto; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-heading-actions .button { min-height: 30px; padding: 5px 9px; border-radius: 7px; font-size: 11px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-list-back-button { gap: 6px; padding-left: 6px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-list-back-button > i { width: 19px; height: 19px; font-size: 9px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-header-meta { display: none; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile { margin: 8px 0 2px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-detail-tabs { min-height: 36px; gap: 17px; padding: 0 2px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-detail-tab { min-height: 36px; padding: 0; font-size: 11px; }
+  body:has(#hiredView.active):has(#hiredView.client-focused) .hired-detail-panel { display: grid; height: 100%; min-height: 0; overflow: hidden; }
   body:has(#hiredView.active):has(#hiredView.client-focused) .client-detail-panels { min-height: 0; overflow: auto; scrollbar-width: thin; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-detail-panel { min-height: 0; padding: 10px 2px 16px; }
+  body:has(#hiredView.active):has(#hiredView.client-focused) .client-detail-panel { min-height: 0; }
   #hiredView.active.client-focused #clientOnboardingPanel:not([hidden]):has(.client-onboarding-empty) {
     display: flex;
     flex-direction: column;
@@ -7002,23 +6983,7 @@ body.client-dashboard-drawer-open { overflow: hidden; }
     flex-direction: column;
   }
   #activeOnboardingResponse > .client-onboarding-empty { flex: 1; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-card { gap: 10px 16px; padding: 9px 11px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-photo { width: 38px; height: 38px; flex-basis: 38px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-avatar { width: 38px; height: 38px; border-radius: 10px; font-size: 11px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-upload { width: 20px; height: 20px; right: -4px; bottom: -3px; font-size: 8px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-identity h3 { font-size: 15px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-facts { gap: 5px 10px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-facts > a,
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-profile-facts > span { font-size: 10px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-summary { gap: 8px; margin-bottom: 10px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-summary-item { min-height: 64px; padding: 8px 10px; gap: 3px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) .client-overview-summary-item > strong { font-size: 12px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) #hiredDetailGrid { gap: 8px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) #hiredDetailGrid .hired-detail-info-group { padding: 10px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) #hiredDetailGrid .hired-detail-info-group h4 { margin-bottom: 7px; font-size: 11px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) #hiredDetailGrid .hired-detail-info-group dl { gap: 6px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) #hiredDetailGrid .hired-detail-info-group dl > div { padding: 6px 7px; }
-  body:has(#hiredView.active):has(#hiredView.client-focused) #hiredDetailGrid dd { font-size: 11px; }
+
 }
 
 @media (max-width: 640px) {
@@ -9486,23 +9451,6 @@ body:has(#hiredView.active) #hiredView .contract-ended-card:is(:hover, :focus-wi
 body .sidebar .nav-link > i { width: 18px; font-size: 18px; }
 body .sidebar .nav-link.to-apply-attention:not(.active) { background: transparent; box-shadow: none; }
 body .sidebar .nav-link.to-apply-attention:hover { background: #818cf81f; }
-.hired-loading-cards { display: none; }
-body.workspace-starting:has(#hiredView.active) .workspace-startup { place-items: start stretch; }
-body.workspace-starting:has(#hiredView.active) .workspace-startup-spinner { position: absolute; width: 1px; height: 1px; opacity: 0; }
-body.workspace-starting:has(#hiredView.active) .workspace-startup:not([hidden]) .hired-loading-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 16px;
-}
-.hired-loading-cards span {
-  height: 168px;
-  border: 1px solid var(--theme-border, #e5e7eb);
-  border-radius: 12px;
-  background: linear-gradient(var(--theme-raised, #eef0f5), var(--theme-raised, #eef0f5)) 16px 16px / 40px 40px no-repeat,
-    linear-gradient(var(--theme-raised, #eef0f5), var(--theme-raised, #eef0f5)) 68px 22px / 45% 10px no-repeat,
-    linear-gradient(var(--theme-raised, #eef0f5), var(--theme-raised, #eef0f5)) 16px 84px / 65% 8px no-repeat,
-    var(--theme-surface, #fff);
-}
 @media (max-width: 720px) {
   body:has(#hiredView.active) #hiredView:not(.client-focused) > .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #hiredView > .toolbar > .search-field { max-width: none; }
@@ -9575,11 +9523,6 @@ body:has(#applicationsView.active) .topbar #applicationListLabel { padding: 3px 
 #applicationsView .application-pagination { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--apps-space); padding: 8px 12px; color: var(--apps-muted); font-size: 12px; }
 #applicationsView .application-pagination button:disabled { opacity: .45; cursor: default; }
 #applicationsView :is(button, input):focus-visible { outline: 2px solid var(--apps-focus); outline-offset: 2px; }
-.application-loading-rows { display: none; }
-body.workspace-starting:has(#applicationsView.active) .workspace-startup { place-items: start stretch; }
-body.workspace-starting:has(#applicationsView.active) .workspace-startup-spinner { position: absolute; opacity: 0; }
-body.workspace-starting:has(#applicationsView.active) .workspace-startup:not([hidden]) .application-loading-rows { display: grid; gap: 1px; padding: 8px; border: 1px solid var(--apps-line); border-radius: 12px; background: var(--apps-surface); }
-.application-loading-rows span { height: 56px; border-radius: 8px; background: linear-gradient(var(--apps-hover), var(--apps-hover)) 8px center / 32px 32px no-repeat, linear-gradient(var(--apps-hover), var(--apps-hover)) 52px center / 36% 10px no-repeat; }
 @media (max-width: 640px) {
   body:has(#applicationsView.active) .content .topbar { grid-template-columns: 28px minmax(0, 1fr) 30px 30px auto; }
   body:has(#applicationsView.active) #openAddModal:not([hidden]) { position: static; grid-area: 1 / 5; width: auto; }
@@ -9645,11 +9588,6 @@ body.workspace-starting:has(#applicationsView.active) .workspace-startup:not([hi
   #inboxView #emailList .email-row :is(.email-select-checkbox, .email-row-actions) { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { #inboxView { --inbox-motion: 0ms; } }
-.inbox-loading-rows { display: none; }
-body.workspace-starting:has(#inboxView.active) .workspace-startup { place-items: start stretch; }
-body.workspace-starting:has(#inboxView.active) .workspace-startup-spinner { position: absolute; opacity: 0; }
-body.workspace-starting:has(#inboxView.active) .workspace-startup:not([hidden]) .inbox-loading-rows { display: grid; border: 1px solid var(--theme-border, #e5e7eb); border-radius: 12px; background: var(--theme-surface, #fff); }
-.inbox-loading-rows span { height: 60px; border-bottom: 1px solid var(--theme-border, #e5e7eb); background: linear-gradient(var(--theme-raised, #f7f8fb), var(--theme-raised, #f7f8fb)) 16px center / 32px 32px no-repeat, linear-gradient(var(--theme-raised, #f7f8fb), var(--theme-raised, #f7f8fb)) 60px center / 45% 10px no-repeat; }
 #inboxView #emailList .email-row { grid-template-columns: 16px 32px minmax(0, 1fr) minmax(84px, auto) 64px; }
 #inboxView #emailList .email-row-actions { flex-direction: row; gap: 4px; }
 #inboxView #emailList .inbox-compose-icon { width: 30px; height: 30px; padding: 0; border: 1px solid var(--inbox-line); border-radius: 6px; background: var(--inbox-surface); color: var(--inbox-muted); }

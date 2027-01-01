@@ -481,6 +481,8 @@
     const sentEmails = sentEmailsForApplication(item);
     const latestInvoice = invoices[0];
     const latestEmail = sentEmails[0];
+    const hasPhone = /[0-9]/.test(item.phone || '');
+    const hasWebsite = item.website && !/^n\/?a$/i.test(item.website.trim());
     const profileImagePath = item.profileImage?.storagePath || '';
     const clientDetailName = [item.contact, item.companyName || item.company || item.clientName]
       .map(value => String(value || '').trim()).filter(Boolean).join(' | ') || 'Active client';
@@ -489,31 +491,31 @@
         <div class="client-overview-profile-main">
           <span class="client-overview-profile-photo" data-client-avatar-control>
             <span class="client-overview-profile-avatar"><span aria-hidden="true">${escapeHtml(clientInitials(item.clientName))}</span>${profileImagePath ? `<img class="client-overview-profile-image" data-client-avatar-id="${escapeHtml(item.id)}" data-client-avatar-path="${escapeHtml(profileImagePath)}" alt="${escapeHtml(item.clientName)} profile photo" hidden />` : ''}</span>
-            <button class="client-overview-profile-upload" type="button" data-client-avatar-upload="${escapeHtml(item.id)}" aria-label="${profileImagePath ? 'Change' : 'Upload'} profile photo for ${escapeHtml(item.clientName)}" title="${profileImagePath ? 'Change profile photo' : 'Upload profile photo'}"><i class="fa-solid fa-camera" aria-hidden="true"></i></button>
+            <button class="client-overview-profile-upload" type="button" data-client-avatar-upload="${escapeHtml(item.id)}" aria-label="${profileImagePath ? 'Change' : 'Upload'} profile photo for ${escapeHtml(item.clientName)}" title="${profileImagePath ? 'Change profile photo' : 'Upload profile photo'}"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-camera"/></svg></button>
             <input type="file" accept=".jpg,.jpeg,.jpe,.png,.webp,image/jpeg,image/jpg,image/pjpeg,image/png,image/x-png,image/webp" data-client-avatar-input="${escapeHtml(item.id)}" aria-label="Choose a profile photo for ${escapeHtml(item.clientName)}" hidden />
           </span>
           <div class="client-overview-profile-identity"><span>CLIENT PROFILE</span><div class="client-overview-profile-name"><h3 title="${escapeHtml(clientDetailName)}">${escapeHtml(clientDetailName)}</h3><span class="status-pill ${contractStatusClass}">${escapeHtml(contractStatus)}</span></div><p>${escapeHtml(item.role || 'Client workspace')}</p></div>
         </div>
         <div class="client-overview-profile-facts">
           ${item.email ? `<a href="mailto:${escapeHtml(item.email)}"><i class="fa-regular fa-envelope" aria-hidden="true"></i><span>${escapeHtml(item.email)}</span></a>` : ''}
-          ${item.phone ? `<a href="tel:${escapeHtml(item.phone)}"><i class="fa-solid fa-phone" aria-hidden="true"></i><span>${escapeHtml(item.phone)}</span></a>` : ''}
+          ${hasPhone ? `<a href="tel:${escapeHtml(item.phone)}"><i class="fa-solid fa-phone" aria-hidden="true"></i><span>${escapeHtml(item.phone)}</span></a>` : ''}
           <span><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>${item.contractEndDate ? `Ends ${escapeHtml(formatDate(item.contractEndDate))}` : 'No end date set'}</span></span>
           ${salaryLabel ? `<span><i class="fa-solid fa-coins" aria-hidden="true"></i><span>${escapeHtml(salaryLabel)}</span></span>` : ''}
         </div>
       </article>`;
     renderHiredClientAvatars();
     $('#clientOverviewSummary').innerHTML = `
-      <div class="client-overview-summary-item"><span>Active since</span><strong>${escapeHtml(emailDate(activeSinceDate(item)))}</strong><small>${escapeHtml(contractStatus)} engagement</small></div>
-      <div class="client-overview-summary-item"><span>Onboarding</span><strong id="clientOverviewOnboardingStatus">Checking status</strong><small>Client form response</small></div>
-      <div class="client-overview-summary-item"><span>Invoices</span><strong>${escapeHtml(plural(invoices.length, 'invoice'))}</strong><small>${latestInvoice ? `Last sent ${escapeHtml(emailDate(latestInvoice.sentAt))}` : 'No invoices sent yet'}</small></div>
-      <div class="client-overview-summary-item"><span>Sent Email History</span><strong>${escapeHtml(plural(sentEmails.length, 'email'))}</strong><small>${latestEmail ? `Last sent ${escapeHtml(emailDate(latestEmail.date))}` : 'No emails sent yet'}</small></div>`;
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="contract-info"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-calendar-days"/></svg>Active since</span><strong>${escapeHtml(emailDate(activeSinceDate(item)))}</strong><small>${escapeHtml(contractStatus)} engagement</small></button>
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="onboarding"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-clipboard-check"/></svg>Onboarding</span><strong id="clientOverviewOnboardingStatus">Checking status</strong><small>Client form response</small></button>
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="invoices"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-file-invoice"/></svg>Invoices</span><strong>${escapeHtml(plural(invoices.length, 'invoice'))}</strong><small>${latestInvoice ? `Last sent ${escapeHtml(emailDate(latestInvoice.sentAt))}` : 'No invoices sent yet'}</small></button>
+      <button type="button" class="client-overview-summary-item" data-client-shortcut="email-history"><span><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-paper-plane"/></svg>Sent emails</span><strong>${escapeHtml(plural(sentEmails.length, 'email'))}</strong><small>${latestEmail ? `Last sent ${escapeHtml(emailDate(latestEmail.date))}` : 'No emails sent yet'}</small></button>`;
     const detailsMarkup = fields => fields.filter(([, value]) => value).map(([label, value]) => `
       <div><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`).join('');
     const contactFields = detailsMarkup([
       ['Contact', item.contact && escapeHtml(item.contact)],
       ['Email', item.email && `<a href="mailto:${escapeHtml(item.email)}">${escapeHtml(item.email)}</a>`],
-      ['Phone', item.phone && `<a href="tel:${escapeHtml(item.phone)}">${escapeHtml(item.phone)}</a>`],
-      ['Application Link', item.website && `<a href="${escapeHtml(normalizeUrl(item.website))}" target="_blank" rel="noopener">${escapeHtml(item.website)}</a>`],
+      ['Phone', hasPhone && `<a href="tel:${escapeHtml(item.phone)}">${escapeHtml(item.phone)}</a>`],
+      ['Application link', hasWebsite && `<a href="${escapeHtml(normalizeUrl(item.website))}" target="_blank" rel="noopener">${escapeHtml(item.website)}</a>`],
       ['Social media & websites', clientSocialLinksMarkup(item)],
       ['Location', item.location && escapeHtml(item.location)]
     ]);
@@ -526,22 +528,22 @@
     ]);
     $('#hiredDetailGrid').innerHTML = `
       <section class="hired-detail-info-group">
-        <h4>Contact Information</h4>
+        <h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-address-card"/></svg>Contact information</h4>
         ${contactFields ? `<dl>${contactFields}</dl>` : '<p class="client-detail-empty-copy">No contact information has been added.</p>'}
       </section>
       <section class="hired-detail-info-group">
-        <h4>Work Information</h4>
+        <h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-briefcase"/></svg>Work information</h4>
         ${workFields ? `<dl>${workFields}</dl>` : '<p class="client-detail-empty-copy">No work information has been added.</p>'}
       </section>
       <section class="hired-detail-info-group hired-detail-timeline">
-        <h4>Client History</h4>
+        <h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-clock-rotate-left"/></svg>Client history</h4>
         <dl>${detailsMarkup([
           ['Applied', item.appliedDate && escapeHtml(emailDate(item.appliedDate))],
           ['Added', escapeHtml(emailDate(applicationAddedDate(item)))],
           ['Active since', escapeHtml(emailDate(activeSinceDate(item)))]
         ])}</dl>
       </section>
-      ${item.notes ? `<section class="hired-detail-info-group hired-detail-notes"><h4>Notes</h4><p>${escapeHtml(item.notes)}</p></section>` : ''}`;
+      ${item.notes ? `<section class="hired-detail-info-group hired-detail-notes"><h4><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-note-sticky"/></svg>Notes</h4><p>${escapeHtml(item.notes)}</p></section>` : ''}`;
     $('#clientContractSummary').innerHTML = `
       <dl class="client-contract-facts">
         <div><dt>Status</dt><dd><span class="status-pill ${contractStatusClass}">${escapeHtml(contractStatus)}</span></dd></div>
@@ -563,22 +565,32 @@
       <section class="invoice-send-panel client-invoice-panel" aria-labelledby="clientInvoicesTitle">
         <div class="invoice-send-heading">
           <h3 id="clientInvoicesTitle">Invoices</h3>
+          <div class="billing-actions"><button class="button button-secondary" type="button" data-bill="settings"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Billing settings</button><button class="button button-primary" type="button" data-bill="new"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> New invoice</button></div>
         </div>
+        ${invoicePaymentSummary(invoices)}
+        ${billingScheduleBar(item)}
         <div class="client-invoice-switch" role="group" aria-label="Invoice lists">
           <button type="button" data-client-invoice-list="sent" aria-controls="clientInvoiceSentList" aria-pressed="false">All sent <span>${invoices.length}</span></button>
           <button type="button" data-client-invoice-list="unpaid" aria-controls="clientInvoiceSentList" aria-pressed="false">Unpaid <span>${invoices.length - paidCount}</span></button>
+          <button type="button" data-client-invoice-list="overdue" aria-controls="clientInvoiceSentList" aria-pressed="false">Overdue <span>${invoices.filter(i=>invoicePaymentStatus(i)==='Overdue').length}</span></button>
           <button type="button" data-client-invoice-list="paid" aria-controls="clientInvoiceSentList" aria-pressed="false">Paid <span>${paidCount}</span></button>
           <button type="button" data-client-invoice-list="drafts" aria-controls="clientInvoiceDraftList" aria-pressed="false">Drafts <span>${drafts.length}</span></button>
+          <button type="button" data-client-invoice-list="scheduled" aria-controls="clientInvoiceScheduledList" aria-pressed="false">Scheduled <span>${drafts.filter(d=>d.autoDelivery==='scheduled').length}</span></button>
+          <button type="button" data-client-invoice-list="activity" aria-controls="clientInvoiceActivity" aria-pressed="false">Activity</button>
           ${deletedInvoices.length ? `<button type="button" data-client-invoice-list="deleted" aria-controls="clientInvoiceDeletedList" aria-pressed="false">Deleted <span>${deletedInvoices.length}</span></button>` : ''}
         </div>
         <div id="clientInvoiceDraftList" class="client-invoice-draft-list" hidden>
           ${drafts.length ? invoiceDraftRows(item.id, drafts) : '<div class="client-section-empty client-invoice-empty"><h4>No invoice drafts</h4></div>'}
         </div>
+        <div id="clientInvoiceScheduledList" class="client-invoice-draft-list" hidden>
+          ${drafts.some(d=>d.autoDelivery==='scheduled')?invoiceDraftRows(item.id,drafts.filter(d=>d.autoDelivery==='scheduled')):'<div class="client-section-empty client-invoice-empty"><h4>No scheduled emails</h4></div>'}
+        </div>
+        <div id="clientInvoiceActivity" hidden>${billingActivity(item.id)}</div>
         <div id="clientInvoiceDeletedList" class="client-invoice-draft-list" hidden>
           ${deletedInvoices.map(invoice => `<article class="invoice-ready-row"><div><strong>${escapeHtml(invoice.invoiceNumber || 'Invoice')}</strong><span>${invoice.sentAt ? `Sent ${escapeHtml(emailDate(invoice.sentAt))} · ` : ''}Deleted ${escapeHtml(emailDate(invoice.deletedAt))}</span></div></article>`).join('')}
         </div>
         <div id="clientInvoiceSentList" hidden>
-        ${invoices.length ? invoicePaymentSummary(invoices) : ''}
+
         <div class="client-invoice-table-wrap"><table class="client-invoice-table"><thead><tr><th scope="col">Invoice</th><th scope="col">Service</th><th scope="col">Period</th><th scope="col">Sent</th><th scope="col">Due</th><th scope="col">Payment</th></tr></thead><tbody>${invoices.map(invoice => {
           const status = invoicePaymentStatus(invoice);
           const paid = status === 'Paid';
@@ -592,13 +604,15 @@
           const paidAmount = invoice.amountReceived === '' || invoice.amountReceived == null ? '' : Number(invoice.amountReceived);
           const paidInfo = [Number.isFinite(paidAmount) ? `${paidAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}${invoice.paymentCurrency ? ` ${String(invoice.paymentCurrency).toUpperCase()}` : ''}` : '', invoice.paymentMethod || ''].filter(Boolean).join(' · ');
           return `
-          <tr data-client-invoice-payment="${paid ? 'paid' : 'unpaid'}">
-            <td data-label="Invoice"><div class="client-invoice-reference" title="${escapeHtml(invoice.fileName || 'Invoice document')}"><strong>${escapeHtml(invoiceNumber)}</strong><span class="status-pill client-invoice-status ${displayedStatus.toLowerCase()}"><i class="fa-solid ${statusIcon}" aria-hidden="true"></i>${escapeHtml(displayedStatus)}</span><span class="client-invoice-table-file">${escapeHtml(invoice.fileName || 'Invoice document')}</span></div></td>
+          <tr data-client-invoice-payment="${displayedStatus.toLowerCase()}">
+            <td data-label="Invoice"><div class="client-invoice-reference" title="${escapeHtml(invoice.fileName || 'Invoice document')}"><strong>${escapeHtml(invoiceNumber)}</strong><span class="status-pill client-invoice-status ${displayedStatus.toLowerCase()}"><i class="fa-solid ${statusIcon}" aria-hidden="true"></i>${invoice.paymentStatus==='partial'&&!paid?'Partial'+(status==='Overdue'?' · overdue':''):escapeHtml(displayedStatus)}</span><span class="billing-amount">${invoice.amountInvoiced!=null && invoice.amountInvoiced!==''?escapeHtml(invoice.paymentCurrency || 'USD')+' '+invoiceAmount(invoice.amountInvoiced):''}${invoice.paymentStatus==='partial'?' · '+invoiceAmount(invoice.amountInvoiced-invoice.amountReceived)+' left':''}</span><span class="client-invoice-table-file">${escapeHtml(invoice.fileName || 'Invoice document')}</span></div></td>
             <td data-label="Service"><span class="client-invoice-cell-text" title="${escapeHtml(invoice.service || '')}">${escapeHtml(invoice.service || '—')}</span></td>
             <td data-label="Period"><span class="client-invoice-cell-text" title="${escapeHtml(invoice.billingPeriod || '')}">${escapeHtml(invoice.billingPeriod || '—')}</span></td>
             <td data-label="Sent">${invoice.sentAt ? escapeHtml(emailDate(invoice.sentAt)) : '—'}</td>
             <td data-label="Due" class="${dueDays !== null && dueDays < 0 && !paid ? 'client-invoice-overdue-copy' : ''}" title="${escapeHtml(!paid ? dueCopy : '')}">${dueDate ? escapeHtml(formatDate(dueDate)) : '—'}</td>
-            <td data-label="Payment"><div class="client-invoice-table-payment">${paid ? `<span class="client-invoice-cell-text" title="${escapeHtml(paidInfo)}">${escapeHtml(paidDate ? formatDate(paidDate) : emailDate(invoice.paidAt))}</span><button class="button button-secondary" type="button" data-invoice-edit-payment="${escapeHtml(invoice.id)}" aria-label="Edit payment for invoice ${escapeHtml(invoiceNumber)}" title="Edit payment">Edit</button><button class="button button-secondary" type="button" data-invoice-mark-unpaid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as unpaid" title="Mark as unpaid">Mark unpaid</button>` : `<button class="button button-secondary" type="button" data-invoice-mark-paid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as paid">Mark as paid</button>`}
+            <td data-label="Payment"><div class="client-invoice-table-payment">${paid ? `<span class="client-invoice-cell-text" title="${escapeHtml(paidInfo)}">${escapeHtml(paidDate ? formatDate(paidDate) : emailDate(invoice.paidAt))}</span><button class="button button-secondary" type="button" data-invoice-edit-payment="${escapeHtml(invoice.id)}" aria-label="Edit payment for invoice ${escapeHtml(invoiceNumber)}" title="Edit payment">Edit</button><button class="button button-secondary" type="button" data-invoice-mark-unpaid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as unpaid" title="Mark as unpaid">Mark unpaid</button>` : `<button class="button button-secondary" type="button" data-invoice-mark-paid="${escapeHtml(invoice.id)}" aria-label="Mark invoice ${escapeHtml(invoiceNumber)} as paid">Record payment</button>`}
+              <button type="button" class="button button-secondary" data-bill="${paid?'receipt':'remind'}" data-id="${escapeHtml(invoice.id)}">${paid?'Receipt PDF':'Remind'}</button>
+              ${paid?'<button type="button" class="button button-secondary" data-bill="email-receipt" data-id="'+escapeHtml(invoice.id)+'">Email receipt</button>':''}
               <button class="button button-secondary client-invoice-delete" type="button" data-invoice-delete="${escapeHtml(invoice.id)}" aria-label="Delete invoice ${escapeHtml(invoiceNumber)}">Delete</button>
             </div></td>
           </tr>`;
@@ -632,7 +646,7 @@
     if (!contactSection) return;
     let details = contactSection.querySelector('dl');
     const phoneRow = [...(details?.children || [])].find(row => row.querySelector('dt')?.textContent === 'Phone');
-    if (!item.phone) {
+    if (!/[0-9]/.test(item.phone || '')) {
       phoneRow?.remove();
       return;
     }
@@ -674,7 +688,7 @@
         updateClientOnboardingStatus('Not submitted', 'empty');
         target.innerHTML = `
           <div class="client-section-empty client-onboarding-empty">
-            <span class="client-onboarding-empty-icon" aria-hidden="true"><i class="fa-regular fa-clipboard"></i></span>
+            <span class="client-onboarding-empty-icon" aria-hidden="true"><svg class="detail-icon" aria-hidden="true" width="16" height="16"><use href="#detail-clipboard-check"/></svg></span>
             <h4>No onboarding submission yet</h4>
             <p>Invite this client from <strong>Actions → Send onboarding form</strong>.</p>
           </div>`;
@@ -818,12 +832,14 @@
     const sentList = $('#clientInvoiceSentList');
     $('#clientInvoiceDraftList').hidden = !draftsSelected;
     $('#clientInvoiceDeletedList').hidden = !deletedSelected;
-    sentList.hidden = draftsSelected || deletedSelected;
+    $('#clientInvoiceScheduledList').hidden = list !== 'scheduled';
+    $('#clientInvoiceActivity').hidden = list !== 'activity';
+    sentList.hidden = draftsSelected || deletedSelected || list === 'scheduled' || list === 'activity';
     if (sentList.hidden) return;
 
     let hasMatches = false;
     sentList.querySelectorAll('[data-client-invoice-payment]').forEach(row => {
-      const matches = list === 'sent' || row.dataset.clientInvoicePayment === list;
+      const matches = list === 'sent' || row.dataset.clientInvoicePayment === list || (list==='unpaid' && row.dataset.clientInvoicePayment==='overdue');
       row.hidden = !matches;
       if (matches) hasMatches = true;
     });
@@ -846,6 +862,7 @@
     detailPanel.querySelectorAll('[data-client-detail-panel]').forEach(panel => {
       panel.hidden = panel.dataset.clientDetailPanel !== tabName;
     });
+    $('#hiredUploadSection').scrollTop = 0;
     if (tabName === 'tasks') renderClientTasks(hiredEditingId);
   }
 

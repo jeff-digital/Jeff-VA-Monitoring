@@ -1,3 +1,4 @@
+import {invoiceMailJobs,deliverInvoiceMail} from './invoice-mail.js';
 import { isFollowUpSendTime, followUpLocalDate } from './follow-up-calendar.js';
 import { savedFollowUpDelivery } from './follow-up-send.js';
 import {d1Enabled,readD1Workspace} from './d1-workspace.js';
@@ -536,7 +537,8 @@ export async function runBackgroundFollowUps(storage, env) {
     const reportMonth = config.walletMonthlyReportEnabled ? await walletMonthToSend(storage) : '';
     const subscriptionEvents = config.subscriptionExpiryEmailEnabled
       ? (await subscriptionReminderCandidates(storage, state.subscriptions || [])).candidates : [];
-    if (due.length || reportMonth || subscriptionEvents.length) {
+    const billingJobs=await invoiceMailJobs(storage,env,config.userId).catch(()=>{console.warn('Invoice check deferred');return [];});
+    if (due.length || reportMonth || subscriptionEvents.length || billingJobs.length) {
       if(d1Enabled(env)) {
         const response=await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(config.userId)}`,{headers:serviceHeaders(env),signal:AbortSignal.timeout(10000)});
         if(!response.ok) throw Object.assign(new Error('Account verification failed. Background sending is paused.'),{reconnect:response.status===404});
@@ -550,6 +552,18 @@ export async function runBackgroundFollowUps(storage, env) {
         await storage.put(CONFIG, config);
       }
       if (subscriptionEvents.length && await current()) await sendSubscriptionExpiryReminders(storage, env, config, access.access_token, state.subscriptions || [], current);
+      for(const job of billingJobs){
+        if(!await current())break;
+        try{
+          await deliverInvoiceMail(storage,env,config.userId,job,async ({recipient,subject,body,bytes,fileName})=>{
+            const raw=bytes?monthReportRaw(recipient,subject,body,bytes,fileName)
+              :subscriptionReminderRaw(recipient,{subject,body},'<invoice-'+crypto.randomUUID()+'@reminders.local>');
+            const response=await fetch(ROOT+'/messages/send',{method:'POST',headers:{authorization:'Bearer '+access.access_token,'content-type':'application/json'},body:JSON.stringify({raw}),signal:AbortSignal.timeout(20000)});
+            if(!response.ok)throw new Error('Invoice delivery unconfirmed');
+            return (await response.json()).id;
+          },current);
+        }catch{console.warn('Invoice delivery needs review');}
+      }
       for (const app of due) {
         if (!await current()) break;
         const scheduledDate = app.followUpDate;

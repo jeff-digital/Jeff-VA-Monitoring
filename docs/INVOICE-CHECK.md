@@ -18,15 +18,21 @@ New invoice numbers use the issue year and a sequence shared across the account,
 
 The PDF retains the compact branded header and prints the business address on one line when it fits. Its body uses client/invoice-detail panels, weekly schedule metrics, and a bordered service table with explicit unit rates such as **$10.00 per hour**. Payment options have bank/card icons and a table separating method, account-field label and information. Notes & Terms appear in their own full-width panel below. The redundant payment-reference line is omitted. Long invoices repeat service/payment table headers and paginate long payment rows when needed.
 
-## Weekly preparation
+## Recurring preparation
 
 The updated Cloudflare Worker must be deployed with the existing D1 binding and the configuration in `wrangler.jsonc`: `INVOICE_DRAFTS_SCHEDULED=true` and `*/15 * * * *`. No additional database migration is needed. The authenticated status endpoint enables the schedule switch only when the server advertises this capability.
 
-Enable weekly preparation per client, choose a day, hour and IANA time zone, and save the setup. At the first eligible run after that time, the Worker prepares the last completed Monday–Sunday billing week and stores an **Invoice is ready for preview** notification in the workspace. Preparation can run while the website is closed. Notification delivery is in the website's notification centre; this feature does not add phone push delivery.
+In **Active clients → Invoices → Billing settings**, choose a frequency, rate, payment instructions and time zone. Enable recurring preparation under Schedule and save the setup. Weekly cycles start Monday. For two-week cycles, choose an anchor Monday. Monthly drafts cover the previous calendar month and run on the first. A fixed fee covers one whole period. Agreed weekly hours double for a two-week period and are unavailable for monthly billing. Logged hours come from saved time entries. Only opt into task summaries when the task titles are suitable for the client.
 
 Generation requires an active client and valid billing setup. Hourly clients with no saved hours are skipped. Draft plus notification are inserted atomically with an account revision guard. Repeat runs preserve existing drafts. Turning off preparation and saving stops future drafts for that client.
 
-**No invoice is automatically emailed or sent.** The invoice scheduler does not call Gmail, follow-up delivery, or another sending service. Sending requires the user's action in the email composer.
+Draft preparation and email approval are separate. Install dependencies with `pnpm install --frozen-lockfile` before bundling the Worker. **Review before sending** is the default. Under **Email automation**, confirm the client address to opt into automatic invoices or reminders. This needs a working background Gmail connection. Client approvals live in the account's existing Durable Object, separately from workspace backups. Reconfirm after changing client or billing details. Generated scheduled invoices have a 15-minute cancellation window. Drafts with warnings, missing logos or charges differing by more than 25% from the last comparable amount require review. Manual drafts and uploaded replacements always require approval.
+
+Reminders apply to invoices sent after opt-in to the same address. They run from 9 AM in the configured time zone on days −3, 0, +3 and +7, excluding the original sending date. The 14-day escalation stays in the workspace. If delivery is uncertain, check Gmail Sent before taking further action. Successful automatic messages appear in sent email history.
+
+Use **Record payment** to enter the cumulative received amount for partial payments. The outstanding total falls as you record partial payments. Wallet books the full recorded net PHP amount on the settlement date. For foreign currencies enter the PHP equivalent explicitly. Download receipts from paid rows. Android supports reviewing drafts, cancelling scheduled sends and recording payments. Use the web workspace for PDF editing, approval and email preferences.
+
+Run `node scripts/test-billing.mjs` to test the scheduler, simulated delivery and receipts without emailing clients.
 
 ## Storage and verification
 

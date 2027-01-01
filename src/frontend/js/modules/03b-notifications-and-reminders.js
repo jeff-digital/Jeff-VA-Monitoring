@@ -1,5 +1,5 @@
   const generatedNotificationTypes = new Set([
-    'invoice-ready', 'task-due-today', 'task-overdue', 'client-task-due-today', 'client-task-overdue',
+    'invoice-ready', 'invoice-due', 'task-due-today', 'task-overdue', 'client-task-due-today', 'client-task-overdue',
     'contract-ending-30', 'contract-ending-14', 'contract-ending-7', 'contract-ended',
     'wallet-payment-due-soon', 'wallet-payment-due-today', 'wallet-payment-overdue',
     'subscription-due-soon', 'subscription-due-today', 'subscription-expired'
@@ -95,6 +95,17 @@
     };
     if (globalThis.JeffInvoiceEngine) (data.invoices || []).filter(invoice => invoice.invoiceDraft && invoice.draftStatus!=='sent' && invoice.document?.billTo).forEach(invoice => add(globalThis.JeffInvoiceEngine.readyAlert(invoice)));
     const todayDate = today();
+    for(const invoice of data.invoices || []){
+      if(invoice.invoiceDraft || invoice.deletedAt || invoice.paidAt || !invoice.dueDate)continue;
+      const date=parseInvoiceDate(invoice.dueDate);
+      if(!date)continue;
+      const days=(Date.parse(todayDate)-Date.parse(date))/86400000;
+      if(![-3,0,3,7].includes(days) && days<14)continue;
+      const label=days<0?'due in 3 days':days===0?'due today':days>=14?'needs follow-up':days+' days overdue';
+      add({id:'invoice-due|'+invoice.id+'|'+date+'|'+Math.min(14,days),type:'invoice-due',applicationId:invoice.clientId,
+        clientName:data.applications.find(c=>c.id===invoice.clientId)?.clientName || 'Client',from:'Billing',
+        subject:'Invoice '+invoice.invoiceNumber+' '+label,date:notificationDate(days>=14?new Date(Date.parse(date)+14*86400000).toISOString().slice(0,10):todayDate),urgency:days>0?'overdue':'due-today'});
+    }
     (data.dailyTasks || []).forEach(task => {
       if (!task.id || task.completedAt || task.status === 'done' || !task.taskDate) return;
       if (task.taskDate === todayDate) addTaskAlert(task, { type: 'task-due-today', entityType: 'daily-task', date: task.taskDate });
@@ -213,7 +224,7 @@
 
   function notificationCategory(alert) {
     if (alert.type?.startsWith('task-')) return 'daily-tasks';
-    if (alert.type === 'invoice-ready') return 'finance';
+    if (alert.type?.startsWith('invoice-')) return 'finance';
     if (alert.type?.startsWith('wallet-payment-') || alert.type?.startsWith('subscription-')) return 'finance';
     if (alert.type === 'to-apply' || alert.id?.startsWith('to-apply|due|')) return 'to-apply';
     if (alert.type?.startsWith('client-task-') || alert.type?.startsWith('contract-') || ['document-email-reminder', 'onboarding-submission', 'active-client-email', 'active-client-email-review'].includes(alert.type)) return 'active-clients';
@@ -463,6 +474,7 @@
         if (submission.timezone) clientTimeZones.set(submission.client_id, submission.timezone);
       });
       updateClientOnlineIndicators();
+      if ($('#worldClockModal')?.open && !$('#worldClockClientFilter').hidden) renderClientClockList();
       data.onboardingSubmissionIds = data.onboardingSubmissionIds || [];
       data.alerts = data.alerts || [];
       const seen = new Set(data.onboardingSubmissionIds);

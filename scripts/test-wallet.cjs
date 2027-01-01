@@ -10,7 +10,7 @@ const node = selector => {
 let saves = 0;
 let confirmed = true;
 const context = vm.createContext({
-  $: node, data: { walletEntries: [] }, dataReady: true, supabaseDataLoaded: true, currentUser: { id: 'test' },
+  $: node, $$: () => [], data: { walletEntries: [] }, dataReady: true, supabaseDataLoaded: true, currentUser: { id: 'test' },
   Intl, crypto: require('node:crypto').webcrypto, today: () => '2026-10-16',
   formatDate: value => value,
   escapeHtml: value => String(value).replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'),
@@ -19,6 +19,11 @@ const context = vm.createContext({
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/frontend/js/modules/03a-invoice-payments.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/frontend/js/modules/pages/14-wallet-page.js'), 'utf8'), context);
+context.data.invoices = [{id:'split',paymentStatus:'partial',amountReceived:100,paymentCurrency:'PHP',amountInvoiced:400}];
+assert.equal(context.walletInvoiceEntries().length, 0);
+Object.assign(context.data.invoices[0],{paymentStatus:'paid',paidAt:'2026-10-15',amountReceived:400});
+assert.equal(context.walletInvoiceEntries()[0].cents,40000);
+context.data.invoices = [];
 const totals = context.walletTotals([
   { account: 'maribank', type: 'opening', cents: 10000 },
   { account: 'wise', type: 'salary', cents: 250000 },
@@ -74,7 +79,7 @@ async function main() {
   assert.equal(context.data.walletEntries.length, 2, 'a pending payment must identify who will be paid');
   node('#walletAccountFilter').value = 'wise';
   context.renderWallet();
-  assert.ok(node('#walletTransactionList').innerHTML.includes('No transactions yet'));
+  assert.ok(node('#walletTransactionList').innerHTML.includes('No transactions match these filters'));
   const removeEvent = { target: { closest: selector => selector === '[data-wallet-delete]' ? { dataset: { walletDelete: id } } : null } };
   confirmed = false;
   await node('#walletTransactionList').handlers.click(removeEvent);
@@ -104,7 +109,7 @@ async function main() {
   assert.equal(context.walletTotals(context.walletInvoiceEntries()).balance, 100000);
   context.renderWallet();
   assert.ok(node('#walletInvoiceNotice').textContent.includes('1 paid invoice(s)'));
-  assert.ok(node('#walletTransactionList').innerHTML.includes('No transactions yet')); // Wise filter after reversal.
+  assert.ok(node('#walletTransactionList').innerHTML.includes('No transactions match these filters')); // Wise filter after reversal.
   node('#walletAccountFilter').value = 'all';
   context.renderWallet();
   assert.ok(node('#walletTransactionList').innerHTML.includes('Edit payment'));

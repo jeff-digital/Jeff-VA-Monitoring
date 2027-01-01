@@ -1,5 +1,14 @@
 # Android changes
 
+## 1.8.2
+
+- Keep the welcome screen visible until sign-in and the welcome animation finish, including when a notification opens the app.
+
+## 1.8.1
+
+- Review draft service lines, cancel scheduled delivery and track partial or overdue payments in Invoices.
+- Exclude deleted invoices and drafts from Wallet totals.
+
 ## 1.8.0
 
 - Added Year in Review with a yearly reminder, a year selector, monthly activity and a branded PDF saved using the Android document picker.

@@ -42,25 +42,20 @@ const output = path.join(process.env.TEMP || process.env.TMP || '.', 'jeff-moder
           view.classList.add('active');
           const spinner = document.querySelector('.workspace-startup-spinner');
           const area = document.querySelector('#workspaceStartup').getBoundingClientRect();
-          const bounds = spinner.getBoundingClientRect();
-          const sidebar = document.querySelector('#mainSidebar').getBoundingClientRect();
-          const header = document.querySelector('.topbar').getBoundingClientRect();
+          // Use the layout box because the rotating border changes its paint bounds.
+          const centerX = spinner.offsetLeft + spinner.offsetWidth / 2;
           const label = document.querySelector('#workspaceStartupMessage').getBoundingClientRect();
-          await Promise.all(view.getAnimations().map(animation => animation.finished));
           return {
-            centered: Math.abs(bounds.x + bounds.width / 2 - (area.x + area.width / 2)) < 2
-              && Math.abs(bounds.y + bounds.height / 2 - (area.y + area.height / 2)) < 2,
-            scoped: header.height > 0 && area.top >= header.bottom - 1
-              && (innerWidth < 721 || (sidebar.width > 0 && area.left >= sidebar.right - 1)),
+            fullscreen: area.width === innerWidth && area.height === innerHeight,
+            centered: spinner.offsetWidth > 0 && Math.abs(centerX - innerWidth / 2) < 2
+              && Math.abs((spinner.offsetTop + label.bottom) / 2 - innerHeight / 2) < 2,
             animated: getComputedStyle(spinner).animationName !== 'none',
-            skeletons: [...document.querySelectorAll('.hired-loading-cards, .application-loading-rows, .inbox-loading-rows, .workspace-refined-skeleton')].some(element => element.getBoundingClientRect().height > 0),
-            dashboardTabsScoped: (document.querySelector('.dashboard-switcher').getBoundingClientRect().height > 0) === (location.pathname === '/dashboard'),
-            hiddenData: getComputedStyle(view).opacity === '0',
-            hiddenLabel: label.width <= 1 && label.height <= 1
+            labelVisible: label.height > 1,
+            shellHidden: !document.querySelector('#workspaceShell').getClientRects().length,
+            viewHidden: !view.getClientRects().length
           };
         });
-        const { centered, animated, skeletons, ...shared } = loading;
-        assert.ok(Object.values(shared).every(Boolean) && (['/hired', '/applications', '/inbox', '/dashboard', '/daily-task', '/subscriptions'].includes(route) ? skeletons : centered && animated && !skeletons), `${route} at ${width}px: ${JSON.stringify(loading)}`);
+        assert.ok(Object.values(loading).every(Boolean), route + ' at ' + width + 'px: ' + JSON.stringify(loading));
       }
     }
     console.log(`PASS startup indicators on all ${workspaceRoutes.length} workspace routes at desktop and mobile widths.`);
@@ -86,6 +81,7 @@ const output = path.join(process.env.TEMP || process.env.TMP || '.', 'jeff-moder
         $$('.content > .view').forEach(el=>el.classList.toggle('active',el.id===id));
         $('#loginScreen').hidden=true;
         $('#workspaceStartup').hidden=true;
+        $('#workspaceShell').hidden=false;
         $('#mainSidebar').inert=false;
         $('.topbar').inert=false;
         document.body.classList.remove('workspace-starting');

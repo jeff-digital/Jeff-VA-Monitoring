@@ -16,7 +16,31 @@ body:has(#hiredView.active) .hired-card .hired-card-email { white-space: normal;
 body #inboxView .email-sender-line .sent-email-badge { flex: 0 0 auto; margin: 0; }
 
 /* A compact rail preserves content space without changing the saved preference. */
+/* Keep Settings reachable independently of the current page's scroll container. */
+@media (max-width: 1280px) {
+  #mainSidebar {
+    height: 100dvh;
+    min-height: 0;
+    max-height: 100dvh;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  #mainSidebar .main-nav { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #mainSidebar .sidebar-bottom { flex: none; }
+  #utilityMenuButton { min-height: 44px; }
+  #utilityMenu { max-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); overflow-y: auto; }
+  #mainSidebar.open #utilityMenu { inset: auto 0 calc(100% + 6px) auto; width: 100%; }
+}
 @media (min-width: 721px) and (max-width: 1100px) {
+  #mainSidebar:not(.open) { position: fixed; inset: 0 auto 0 0; width: 68px; }
+  body.sidebar-collapsed #mainSidebar:not(.open) { width: 76px; }
+  #workspaceShell > .content { grid-column: 2; }
+  #mainSidebar:not(.open) #utilityMenuButton {
+    flex-direction: column; justify-content: center; align-items: center; gap: 4px; padding: 6px 0;
+  }
+  #mainSidebar:not(.open) #utilityMenuButton .sidebar-label {
+    display: block; flex: none; font-size: 11px; line-height: 1.25;
+  }
+  #utilityMenuButton > span:first-child { display: grid; place-items: center; flex: none; }
   body:not(.sidebar-collapsed) .app-shell { grid-template-columns: 68px minmax(0, 1fr); }
   body:not(.sidebar-collapsed) .sidebar { width: 68px; padding: 14px 7px 10px; }
   html:has(dialog[open]) body:not(.sidebar-collapsed) .sidebar { width: 68px; }
@@ -25,7 +49,6 @@ body #inboxView .email-sender-line .sent-email-badge { flex: 0 0 auto; margin: 0
   body:not(.sidebar-collapsed) .sidebar .brand { padding: 0; }
   body:not(.sidebar-collapsed) .sidebar .main-nav { gap: 10px; }
   body:not(.sidebar-collapsed) .sidebar :is(.nav-link, .sidebar-utility-trigger) { justify-content: center; min-height: 40px; padding: 9px; }
-  body:not(.sidebar-collapsed) .sidebar .sidebar-utility-trigger .sidebar-label { display: none; }
   body:not(.sidebar-collapsed) .sidebar .sidebar-utility-panel { left: calc(100% + 12px); right: auto; bottom: 0; }
   body:not(.sidebar-collapsed) .sidebar .sidebar-utility-panel .sidebar-label { display: inline; }
   body .content { padding-left: 20px; padding-right: 20px; }
@@ -35,7 +58,6 @@ body #inboxView .email-sender-line .sent-email-badge { flex: 0 0 auto; margin: 0
   body .sidebar .sidebar-toggle { display: none; }
   body .sidebar .brand { display: flex; }
   body.mobile-sidebar-open { overflow: hidden; }
-  body.mobile-sidebar-open .app-shell > .content { grid-column: 2; }
   body:not(.sidebar-collapsed) .sidebar.open,
   body.sidebar-collapsed .sidebar.open { position: fixed; z-index: 30; inset: 0 auto 0 0; width: 248px; max-width: calc(100vw - 48px); padding: 16px 12px; box-shadow: 8px 0 30px rgba(0, 0, 0, .16); }
   body .sidebar.open .sidebar-brand-row { justify-content: space-between; }

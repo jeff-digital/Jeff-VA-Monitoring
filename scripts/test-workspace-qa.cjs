@@ -68,6 +68,45 @@ const routes = {
     async function check(name, action) {
       try { await action(); } catch (error) { failures.push(`${name}: ${error.message.split('\n')[0]}`); }
     }
+    if (process.argv.includes('--tablet-settings')) {
+      // The annual review is a blocking dialog with its own dedicated tests.
+      await page.addInitScript(() => localStorage.setItem('jeff-va-review:qa-owner:2025', String(Date.now() + 86400000)));
+      const trigger = page.locator('#utilityMenuButton');
+      const settings = page.locator('#settingsButton');
+      const dialog = page.locator('#settingsModal');
+      async function verifySettings(expanded) {
+        if (expanded) await page.locator('#mobileMenu').click();
+        await page.evaluate(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const nav = document.querySelector('#mainSidebar .main-nav');
+          nav.scrollTop = nav.scrollHeight;
+        });
+        await trigger.locator('.sidebar-label').waitFor({ timeout: 2000 });
+        const bounds = await trigger.boundingBox();
+        assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height, 'Settings outside viewport');
+        await trigger.click({ timeout: 2500 });
+        await settings.click({ timeout: 2500 });
+        await dialog.waitFor({ timeout: 2500 });
+        await page.locator('#closeSettingsModal').click();
+        await dialog.waitFor({ state: 'hidden' });
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
+      for (const [width,height] of [[768,1024],[1024,640],[1180,768]]) {
+        await page.setViewportSize({width,height});
+        for (const view of Object.keys(routes)) await check(view + ' at ' + width, async () => {
+          await go(view);
+          if (view === 'account') {
+            await dialog.waitFor();
+            await page.locator('#closeSettingsModal').click();
+          }
+          await verifySettings(false);
+          if (width <= 1100) await verifySettings(true);
+        });
+        console.log(width, 'checked', Object.keys(routes).length, 'routes', failures);
+      }
+      assert.deepEqual([...new Set([...failures, ...errors])], []);
+      return;
+    }
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       for (const view of Object.keys(routes)) await check(`${view} (${width}px)`, async () => {

@@ -272,6 +272,11 @@
       selectClientInvoiceList(invoiceList.dataset.clientInvoiceList);
       return;
     }
+    const shortcut = event.target.closest('#clientOverviewSummary [data-client-shortcut]');
+    if (shortcut) {
+      selectClientDetailTab(shortcut.dataset.clientShortcut, true);
+      return;
+    }
     const clientDetailTab = event.target.closest('#hiredDetailPanel [data-client-detail-tab]');
     if (clientDetailTab) {
       selectClientDetailTab(clientDetailTab.dataset.clientDetailTab);

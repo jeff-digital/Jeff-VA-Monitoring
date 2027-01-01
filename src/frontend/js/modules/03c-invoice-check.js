@@ -94,8 +94,8 @@
     for(const [name,value] of Object.entries({Basis:config.basis,Currency:config.currency,Rate:config.rate,Terms:config.termsDays,Service:config.service,WeeklyHours:config.weeklyHours,Workdays:config.workdays,
       BusinessName:config.issuer.name,BusinessEmail:config.issuer.email,BusinessAddress:config.issuer.address,BusinessPhone:config.issuer.phone,
       PaymentMethod:config.payment.method,PaymentDetails:config.payment.details,Notes:config.notes,Timezone:config.timezone,
-      ScheduleDay:config.schedule.day,ScheduleHour:config.schedule.hour})) invoiceField(name).value=value ?? '';
-    invoiceField('Automatic').checked=config.schedule.enabled;
+      Frequency:config.frequency,Anchor:config.schedule.anchor,ScheduleDay:config.schedule.day,ScheduleHour:config.schedule.hour})) invoiceField(name).value=value ?? '';
+    invoiceField('Automatic').checked=config.schedule.enabled;invoiceField('Work').checked=config.includeWork;
     invoiceCheckLogo=config.issuer.logo;renderInvoiceLogo();
     $('#invoiceCheckBusiness').open=!config.issuer.name || !config.issuer.email;
     $('#invoiceCheckPayment').open=!config.payment.method || !config.payment.details;
@@ -111,16 +111,20 @@
     const previous=invoiceClient()?.invoiceSettings;
     const enabled=invoiceField('Automatic').checked;
     if(enabled && !invoiceAutomaticReady) throw new Error('Weekly preparation needs the updated Cloudflare Worker. Manual invoice generation is still available.');
-    return invoiceEngine.validateSettings({basis:invoiceField('Basis').value,rate:invoiceField('Rate').value,currency:invoiceField('Currency').value,
+    return invoiceEngine.validateSettings({frequency:invoiceField('Frequency').value,includeWork:invoiceField('Work').checked,basis:invoiceField('Basis').value,rate:invoiceField('Rate').value,currency:invoiceField('Currency').value,
       weeklyHours:invoiceField('WeeklyHours').value,workdays:invoiceField('Workdays').value,
       service:invoiceField('Service').value,termsDays:invoiceField('Terms').value,timezone:invoiceField('Timezone').value,
       issuer:{name:invoiceField('BusinessName').value,email:invoiceField('BusinessEmail').value,address:invoiceField('BusinessAddress').value,phone:invoiceField('BusinessPhone').value,logo:invoiceCheckLogo},
       payment:{method:invoiceField('PaymentMethod').value,details:invoiceField('PaymentDetails').value,options:invoicePaymentOptions},notes:invoiceField('Notes').value,
-      schedule:{enabled,day:Number(invoiceField('ScheduleDay').value),hour:Number(invoiceField('ScheduleHour').value),enabledAt:enabled?(previous?.schedule?.enabled?previous.schedule.enabledAt:new Date().toISOString()):''}});
+      schedule:{enabled,skipStart:previous?.schedule?.skipStart,anchor:invoiceField('Anchor').value,day:Number(invoiceField('ScheduleDay').value),hour:Number(invoiceField('ScheduleHour').value),enabledAt:enabled?(previous?.schedule?.enabled && (previous.frequency || 'weekly')===invoiceField('Frequency').value?previous.schedule.enabledAt:new Date().toISOString()):''}});
   }
   function updateInvoiceBasis({recalculate=false}={}) {
-    const basis=invoiceField('Basis').value;
-    $('#invoiceCheckRateLabel').textContent=basis==='weekly'?'Agreed weekly fee':'Hourly rate';
+    const basis=invoiceField('Basis').value,frequency=invoiceField('Frequency').value || 'weekly';
+    $('#invoiceAnchorField').hidden=frequency!=='biweekly';
+    invoiceField('ScheduleDay').disabled=frequency==='monthly';
+    $('#invoiceScheduleDayLabel').textContent=frequency==='monthly'?'First day of month':'Preparation day';
+    invoiceField('ScheduleDay').hidden=frequency==='monthly';
+    $('#invoiceCheckRateLabel').textContent=basis==='weekly'?'Fixed fee per period':'Hourly rate';
     try{
       const duration=invoiceEngine.workDuration(invoiceField('WeeklyHours').value,invoiceField('Workdays').value);
       let summary=invoiceEngine.durationLabel(duration);
@@ -135,7 +139,7 @@
           invoiceHourlyBillingChanged=true;
           const rows=$('#invoiceCheckLines').querySelectorAll('.invoice-service-editor');
           if(rows.length===1){
-            rows[0].querySelector('[data-invoice-line="quantity"]').value=duration.hoursPerWeek;
+            rows[0].querySelector('[data-invoice-line="quantity"]').value=duration.hoursPerWeek*(frequency==='biweekly'?2:1);
             rows[0].querySelector('[data-invoice-line="rate"]').value=(rate/100).toFixed(2);
             rows[0].querySelector('[data-invoice-line="unit"]').value='hour';
             invoiceHourlyCalculationPending=false;updateInvoiceEditTotal();
@@ -145,17 +149,20 @@
       if(basis!=='agreed')invoiceHourlyCalculationPending=false;
       if(invoiceCheckDraft && recalculate && basis==='weekly'){
         const rows=$('#invoiceCheckLines').querySelectorAll('.invoice-service-editor');
-        if(rows.length===1){rows[0].querySelector('[data-invoice-line="quantity"]').value=1;rows[0].querySelector('[data-invoice-line="rate"]').value=invoiceField('Rate').value;rows[0].querySelector('[data-invoice-line="unit"]').value='week';updateInvoiceEditTotal();}
+        if(rows.length===1){rows[0].querySelector('[data-invoice-line="quantity"]').value=1;rows[0].querySelector('[data-invoice-line="rate"]').value=invoiceField('Rate').value;rows[0].querySelector('[data-invoice-line="unit"]').value=frequency==='monthly'?'month':frequency==='biweekly'?'fortnight':'week';updateInvoiceEditTotal();}
       }
       $('#applyInvoiceHourlyCalculation').hidden=!invoiceHourlyCalculationPending;
       if(invoiceCheckDraft && basis!=='agreed')summary+=' · Review and edit the saved service charges below.';
-      else if(basis==='weekly')summary+=' · Billed as the fixed weekly fee.';
+      else if(basis==='weekly')summary+=' · Fixed fee for the entire period.';
       else if(basis==='logged')summary+=' · Billed from saved time entries.';
       $('#invoiceCheckDurationSummary').textContent=summary.replace(/^ · /,'');
     }catch(error){$('#invoiceCheckHourlyCalculation').hidden=true;$('#invoiceCheckDurationSummary').textContent=error.message;}
     if(invoiceEngine.validDate(invoiceField('Week').value)) {
-      const start=invoiceEngine.weekStart(invoiceField('Week').value);invoiceField('Week').value=start;
-      $('#invoiceCheckPeriod').textContent=`${invoiceEngine.formatDate(start)} – ${invoiceEngine.formatDate(invoiceEngine.addDays(start,6))}`;
+      const {start,end}=invoiceCheckDraft?.document?.periodEnd
+        ? {start:invoiceCheckDraft.document.periodStart,end:invoiceCheckDraft.document.periodEnd}
+        : invoiceEngine.period(invoiceField('Week').value,frequency,invoiceField('Anchor').value || undefined);
+      invoiceField('Week').value=start;
+      $('#invoiceCheckPeriod').textContent=invoiceEngine.formatDate(start)+' – '+invoiceEngine.formatDate(end);
     }
   }
   function renderInvoiceLogo() {
@@ -185,13 +192,20 @@
   function invoiceDraftRows(clientId, rows=clientInvoiceDrafts(clientId)) {
     return rows.length?rows.map(draft=>{
       let amount='Needs review';try{amount=invoiceEngine.money(invoiceEngine.calculate(draft.document).totalCents,draft.document.currency);}catch{}
-      return `<article class="invoice-ready-row"><div><strong>${escapeHtml(draft.document?.invoiceNumber || 'Invoice draft')}</strong><span>${escapeHtml(invoiceEngine.formatDate(draft.document?.periodStart))} – ${escapeHtml(invoiceEngine.formatDate(draft.document?.periodEnd))}</span><small>${escapeHtml(amount)} · Not sent</small></div><div><button type="button" class="button button-secondary" data-invoice-draft-edit="${escapeHtml(draft.id)}">Edit</button><button type="button" class="button button-primary" data-invoice-draft-preview="${escapeHtml(draft.id)}">Preview</button></div></article>`;
+      const id=escapeHtml(draft.id),state=draft.autoDelivery;
+      const label=state==='scheduled'?'Scheduled · '+new Date(Date.parse(draft.createdAt)+(draft.postponed?86400000:900000)).toLocaleString():state==='sending'?'Sending · check Gmail Sent':draft.deliveryNote || 'Ready for review';
+      return `<article class="invoice-ready-row">
+        <div><strong>${escapeHtml(draft.document?.invoiceNumber || 'Invoice draft')}</strong>
+        <span>${escapeHtml(invoiceEngine.formatDate(draft.document?.periodStart))} – ${escapeHtml(invoiceEngine.formatDate(draft.document?.periodEnd))}</span>
+        <small>${escapeHtml(amount)} · ${escapeHtml(label)}</small></div>
+        <div>${state==='scheduled'&&!draft.postponed&&draft.document.dueDate>draft.document.issueDate?'<button type="button" class="button button-secondary" data-bill="postpone" data-id="'+id+'">Postpone 1 day</button>':''}${state==='sending'?'':state?'<button type="button" class="button button-secondary" data-bill="cancel" data-id="'+id+'">'+(state==='scheduled'?'Cancel send':'Resolve')+'</button>':'<button type="button" class="button button-secondary" data-invoice-draft-edit="'+id+'">Edit</button>'}
+        <button type="button" class="button button-primary" data-invoice-draft-preview="${id}">Preview</button></div></article>`;
     }).join(''):'<p class="settings-copy">No saved drafts.</p>';
   }
   async function refreshInvoiceAutomaticStatus(sequence,{fillProfile=true}={}) {
     invoiceAutomaticReady=false;
     invoiceField('Automatic').disabled=true;
-    $('#invoiceCheckAutomationStatus').textContent='Checking weekly preparation availability…';
+    $('#invoiceCheckAutomationStatus').textContent='Checking schedule availability…';
     const owner=currentUser?.id;
     const initialProfileFields=Object.fromEntries(['BusinessName','BusinessEmail','BusinessAddress','BusinessPhone','PaymentMethod','PaymentDetails','LogoData'].map(name=>[name,invoiceField(name).value]));
     try {
@@ -220,7 +234,7 @@
     } catch { /* Manual generation remains available on an older/local server. */ }
     if(sequence!==invoiceCheckSequence || currentUser?.id!==owner) return;
     invoiceField('Automatic').disabled=!invoiceAutomaticReady || Boolean(invoiceCheckDraft);
-    $('#invoiceCheckAutomationStatus').textContent=invoiceAutomaticReady?'Available':'Weekly preparation unavailable.';
+    $('#invoiceCheckAutomationStatus').textContent=invoiceAutomaticReady?'Available':'Recurring preparation unavailable.';
   }
   function openInvoiceCheck(clientId, draftId='') {
     const client=(data.applications || []).find(item=>item.id===clientId);
@@ -233,17 +247,21 @@
     if(!activeClientDrawerOpen) openActiveClientActionsDrawer($('#activeClientActionsButton'));
     invoiceFillSettings(invoiceCheckDefaults(client));
     invoiceField('Week').disabled=false;
-    invoiceField('Week').value=invoiceEngine.addDays(invoiceEngine.weekStart(invoiceEngine.localDate(Date.now(),invoiceField('Timezone').value)),-7);
+    invoiceField('Frequency').disabled=invoiceField('Anchor').disabled=Boolean(draftId);
+    const localToday=invoiceEngine.localDate(Date.now(),invoiceField('Timezone').value);
+    if(!client.invoiceSettings?.schedule?.anchor)invoiceField('Anchor').value=invoiceEngine.weekStart(localToday);
+    invoiceField('Week').value=invoiceEngine.addDays(invoiceEngine.period(localToday,invoiceField('Frequency').value,invoiceField('Anchor').value).start,-1);
     $('#invoiceCheckEditFields').hidden=true;$('#invoiceCheckNewWeek').hidden=true;
     for(const name of ['Basis','Rate','Service']) invoiceField(name).disabled=false;
     invoiceField('Terms').disabled=Boolean(draftId);
     $('#saveInvoiceSetup').hidden=false;$('#generateInvoiceDraft').textContent='Generate preview';
     if(draftId) {
       const draft=(data.invoices || []).find(item=>item.id===draftId && item.invoiceDraft && item.clientId===clientId);
+      if(draft?.autoDelivery){toast('Cancel scheduled delivery before editing.');return;}
       if(!draft) {invoiceStatus('This draft is no longer available. Refresh your workspace.',true);return;}
       if(draft.draftStatus==='sent'){toast('This invoice has already been sent. Open invoice history to review it.');return;}
       invoiceCheckDraft=invoiceCopy(draft);const d=draft.document;
-      invoiceFillSettings(invoiceEngine.settings({...client.invoiceSettings,basis:d.basis || client.invoiceSettings?.basis,rate:d.lines?.length===1?d.lines[0].rate:client.invoiceSettings?.rate,weeklyHours:d.workSchedule?.hoursPerWeek ?? '',workdays:d.workSchedule?.daysPerWeek ?? 5,issuer:d.issuer,payment:d.payment,notes:d.notes,currency:d.currency,service:d.service}));
+      invoiceFillSettings(invoiceEngine.settings({...client.invoiceSettings,frequency:d.frequency || "weekly",basis:d.basis || client.invoiceSettings?.basis,rate:d.lines?.length===1?d.lines[0].rate:client.invoiceSettings?.rate,weeklyHours:d.workSchedule?.hoursPerWeek ?? '',workdays:d.workSchedule?.daysPerWeek ?? 5,issuer:d.issuer,payment:d.payment,notes:d.notes,currency:d.currency,service:d.service}));
       invoiceField('Week').value=d.periodStart;invoiceField('Week').disabled=true;
       for(const [name,value] of Object.entries({Number:invoiceEngine.legacyInvoiceNumber(d.invoiceNumber)?invoiceEngine.nextInvoiceNumber(data.invoices,d.issueDate.slice(0,4)):d.invoiceNumber,IssueDate:d.issueDate,DueDate:d.dueDate,BillTo:d.billTo.name,ClientEmail:d.billTo.email,ClientContact:d.billTo.contact,ClientAddress:d.billTo.address,Discount:d.discountPercent || 0,Tax:d.taxPercent || 0})) invoiceField(name).value=value ?? '';
       renderInvoiceEditLines(d.lines);$('#invoiceCheckEditFields').hidden=false;$('#invoiceCheckNewWeek').hidden=false;
@@ -361,7 +379,7 @@
     if(isContractEnded(client) && config.schedule.enabled) throw new Error('Disable weekly preparation for an ended contract.');
     await commitInvoiceRecords([{key:'applications',value:{...client,invoiceSettings:config}}]);
     if(typeof browserDrafts!=='undefined')browserDrafts.clearForm('invoiceCheckForm');
-    markActiveClientDrawerFormClean('invoice-check');invoiceStatus('Setup saved.');
+    markActiveClientDrawerFormClean('invoice-check');renderHiredDetail(invoiceClient(),false);invoiceStatus('Setup saved.');
   }));
   $('#invoiceCheckForm').addEventListener('submit',event=>{
     event.preventDefault();
@@ -369,19 +387,22 @@
       const client=invoiceClient();let draft;
       if(invoiceCheckDraft) {
         const current=(data.invoices || []).find(item=>item.id===invoiceCheckDraft.id);
-        if(!current || current.updatedAt!==invoiceCheckDraft.updatedAt)throw new Error('This invoice changed on another device. Reopen it before saving.');
+        if(!current || current.autoDelivery || current.draftStatus==='sent' || current.updatedAt!==invoiceCheckDraft.updatedAt)throw new Error('This invoice changed on another device. Reopen it before saving.');
         draft={...current,document:invoiceReadDocument(),updatedAt:new Date().toISOString()};
         const changes=[{key:'invoices',value:draft}];
-        if(invoiceHourlyBillingChanged && draft.document.basis==='agreed'){
+        if(invoiceHourlyBillingChanged && draft.document.basis==='agreed' && (client.invoiceSettings?.frequency || 'weekly')===(draft.document.frequency || 'weekly')){
           const config=invoiceEngine.validateSettings({...invoiceEngine.settings(client.invoiceSettings || {}),basis:'agreed',rate:invoiceField('Rate').value,weeklyHours:invoiceField('WeeklyHours').value,workdays:invoiceField('Workdays').value,currency:invoiceField('Currency').value,
             issuer:client.invoiceSettings?.issuer?.name?client.invoiceSettings.issuer:draft.document.issuer,payment:client.invoiceSettings?.payment?.details?client.invoiceSettings.payment:draft.document.payment});
           changes.push({key:'applications',value:{...client,invoiceSettings:config}});
         }
         await commitInvoiceRecords(changes);
       } else {
-        const config=invoiceReadSettings(),start=invoiceEngine.weekStart(invoiceField('Week').value),id=await invoiceEngine.draftId(clientId,start);
+        const config=invoiceReadSettings(),{start,end}=invoiceEngine.period(invoiceField('Week').value,config.frequency,config.schedule.anchor),id=await invoiceEngine.draftId(clientId,start);
+        const conflict=(data.invoices || []).find(item=>invoiceEngine.overlaps(item,clientId,start,end) && (!item.invoiceDraft || item.document?.periodStart!==start || item.document?.periodEnd!==end));
+        if(conflict)throw new Error('This period overlaps invoice '+(conflict.invoiceNumber || conflict.document?.invoiceNumber || '')+'. Review it before generating another.');
         const existing = clientInvoiceDrafts(clientId).find(item => item.id === id || item.document?.periodStart === start);
         if(existing){
+          if(existing.autoDelivery)throw new Error('Review the scheduled draft in Invoices before making changes.');
           markActiveClientDrawerFormClean('invoice-check');
           if(existing.draftStatus!=='sent' && config.basis==='agreed'){
             $('#invoiceDraftPreviewModal').close();openInvoiceCheck(clientId,existing.id);
@@ -433,6 +454,14 @@
     }catch(error){invoiceStatus(error.message,true);}finally{event.target.value='';}
   });
   $('#invoiceCheckRemoveLogo').addEventListener('click',()=>{invoiceLogoSequence++;invoiceCheckLogo='';renderInvoiceLogo();});
+  for(const name of ['Frequency','Anchor'])invoiceField(name).addEventListener('change',()=>{
+    if(invoiceCheckDraft)return;
+    const date=invoiceEngine.localDate(Date.now(),invoiceField('Timezone').value);
+    const anchor=invoiceField('Anchor').value || date;
+    invoiceField('Anchor').value=invoiceEngine.weekStart(anchor);
+    invoiceField('Week').value=invoiceEngine.addDays(invoiceEngine.period(date,invoiceField('Frequency').value,anchor).start,-1);
+    updateInvoiceBasis();
+  });
   $('#invoiceCheckBasis').addEventListener('change',()=>updateInvoiceBasis({recalculate:true}));$('#invoiceCheckWeek').addEventListener('change',updateInvoiceBasis);
   for(const name of ['WeeklyHours','Workdays','Rate','Currency'])invoiceField(name).addEventListener('input',()=>{
     if(name==='WeeklyHours' && Number(invoiceField('WeeklyHours').value)>0)invoiceField('Basis').value='agreed';
@@ -442,7 +471,7 @@
     try{
       if(invoiceField('Basis').value!=='agreed')return;
       const duration=invoiceEngine.workDuration(invoiceField('WeeklyHours').value,invoiceField('Workdays').value);
-      const lines=[{description:invoiceField('Service').value,quantity:duration?.hoursPerWeek,rate:invoiceField('Rate').value,unit:'hour'}];invoiceEngine.calculate({lines});
+      const lines=[{description:invoiceField('Service').value,quantity:duration?.hoursPerWeek*(invoiceField('Frequency').value==='biweekly'?2:1),rate:invoiceField('Rate').value,unit:'hour'}];invoiceEngine.calculate({lines});
       renderInvoiceEditLines(lines);
       invoiceHourlyCalculationPending=false;updateInvoiceBasis({recalculate:true});
     }catch(error){invoiceStatus(error.message,true);}
@@ -468,7 +497,7 @@
     const owner=currentUser?.id;
     try {
       const updated=invoiceCopy(draft),client=(data.applications || []).find(item=>item.id===draft.clientId);
-      if(!invoiceEngine.settings({issuer:updated.document.issuer}).issuer.logo){
+      if(!draft.autoDelivery && !invoiceEngine.settings({issuer:updated.document.issuer}).issuer.logo){
         updated.document.issuer.logo=invoiceEngine.settings({issuer:client?.invoiceSettings?.issuer || {}}).issuer.logo
           || (invoiceProfileOwner===owner?invoiceProfile?.issuer?.logo:'') || await readInvoiceBrandLogo();
         if(!updated.document.issuer.logo)throw new Error('The invoice logo could not load. Reconnect and open the preview again.');
@@ -487,7 +516,8 @@
       $('#invoiceDraftPreviewContent').innerHTML=invoiceEngine.html(draft.document);
       $('#invoiceDraftPreviewTitle').textContent=draft.document.invoiceNumber;
       $('#invoiceDraftWarnings').textContent=(draft.document.warnings || []).join(' ');
-      $('#invoiceDraftPreviewStatus').textContent='Ready for review · Not sent';
+      $('#invoiceDraftPreviewStatus').textContent=draft.autoDelivery?'Automatic delivery pending. Cancel it before editing or sending manually.':'Ready for review · Not sent';
+      $('#emailInvoiceDraft').disabled=$('#editInvoiceDraft').disabled=Boolean(draft.autoDelivery);
       if(!$('#invoiceDraftPreviewModal').open)$('#invoiceDraftPreviewModal').showModal();
     }catch(error){if(currentUser?.id===owner && previewSequence===invoicePreviewSequence)toast(error.message || 'This draft needs review.');}
   }
@@ -502,7 +532,7 @@
     if(!invoicePreviewSnapshot)return;
     try {
       const draft=(data.invoices || []).find(item=>item.id===invoicePreviewSnapshot.id && item.invoiceDraft);
-      if(!draft || draft.updatedAt!==invoicePreviewSnapshot.updatedAt)throw new Error('This invoice changed. Reopen its preview before preparing the email.');
+      if(!draft || draft.autoDelivery || draft.updatedAt!==invoicePreviewSnapshot.updatedAt)throw new Error('This invoice changed. Reopen its preview before preparing the email.');
       const client=(data.applications || []).find(item=>item.id===draft.clientId);
       if(!client)throw new Error('The client is no longer available.');
       const d=invoiceEngine.validateDocument(draft.document);

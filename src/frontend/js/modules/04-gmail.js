@@ -975,7 +975,7 @@
       }
       if(composedInvoice.sourceDraftId){
         const saved=(data.invoices || []).find(item=>item.id===composedInvoice.sourceDraftId);
-        if(!saved || saved.draftStatus==='sent' || saved.updatedAt!==composedInvoice.sourceDraftUpdatedAt){setEmailComposeStatus('This invoice changed. Reopen its preview and prepare the email again.','error');return;}
+        if(!saved || saved.autoDelivery || saved.draftStatus==='sent' || saved.updatedAt!==composedInvoice.sourceDraftUpdatedAt){setEmailComposeStatus('This invoice changed. Reopen its preview and prepare the email again.','error');return;}
         if(!attachmentFile || attachmentFile.name!==composedInvoice.fileName || (attachmentFile.type || documentContentType(attachmentFile))!==(composedInvoice.sourceAttachmentType || 'application/pdf')){setEmailComposeStatus('The invoice file must be attached. Reopen the invoice to prepare the email again.','error');return;}
       }
     }
@@ -1061,7 +1061,7 @@
       }
       if (composedInvoice) {
         data.invoices = data.invoices || [];
-        const sentAt=new Date().toISOString(), sentInvoice={id:uid(),...composedInvoice,sentAt};
+        const sentAt=new Date().toISOString(), sentInvoice={id:uid(),...composedInvoice,sentAt,recipient:to.trim().toLowerCase()};
         data.invoices.unshift(sentInvoice);
         const source=data.invoices.find(item=>item.id===composedInvoice.sourceDraftId && item.invoiceDraft);
         if(source){source.draftStatus='sent';source.sentInvoiceId=sentInvoice.id;source.sentAt=sentAt;source.updatedAt=sentAt;}

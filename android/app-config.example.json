@@ -1,8 +1,8 @@
 {
   "packageId": "com.jeffdigital.jeffva",
   "name": "Jeff VA",
-  "versionName": "1.8.0",
-  "versionCode": 16,
+  "versionName": "1.8.2",
+  "versionCode": 18,
   "supabaseUrl": "https://YOUR_PROJECT.supabase.co",
   "publishableKey": "YOUR_SUPABASE_PUBLISHABLE_KEY",
   "apiOrigin": "https://your-worker.example.com",

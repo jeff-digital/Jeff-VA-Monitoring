@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
     private LinearLayout connectionNotice;
     private TextView connectionMessage;
     private boolean internetAvailable = true, workspaceVisible;
+    private TextView loadingStatus;
     private String taskSection = "To do", taskOrder = "Due date", clientTaskSection = "To do", listOrder = "Newest";
     private int accountGeneration;
     private int reviewYear, exportYear;
@@ -135,7 +136,7 @@ public final class MainActivity extends Activity {
             try { offline = false; return repository.load(); }
             catch (WorkspaceRepository.ApiError error) { throw error; }
             catch (Exception error) { offline = true; return repository.cached(); }
-        }, result -> { busy = false; if (result == null) showLogin(""); else { data = result; showWorkspace(); } }, error -> showLogin(error.getMessage()));
+        }, result -> { if (result == null) showLogin(""); else openLoadedWorkspace(result); }, error -> showLogin(error.getMessage()));
     }
     @Override public void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); if (intent.getData() != null) handleCallback(intent.getData()); else { notificationDestination(intent); if (repository.signedIn()) showWorkspace(); } }
     @Override public void onResume() { super.onResume(); foregroundActive = true; if (connectivity != null) { connectivity.start(); connectionChanged(); } startLiveUpdates(); if (repository != null && !busy && page.equals("Settings") && (preview || repository.signedIn())) showWorkspace(); }
@@ -164,7 +165,7 @@ public final class MainActivity extends Activity {
     private <T> void async(Job<T> job, Done<T> done) { async(job, done, error -> { busy = false; problem(error.getMessage()); }); }
     private void track(AlertDialog dialog) { dialogs.add(dialog); dialog.setOnDismissListener(d -> { dialogs.remove(dialog); liveHandler.post(this::renderLiveWorkspace); }); dialog.show(); }
     private void startLiveUpdates() {
-        if (!foregroundActive || preview || repository == null || !repository.signedIn() || liveUpdates != null) return;
+        if (loadingStatus != null || !foregroundActive || preview || repository == null || !repository.signedIn() || liveUpdates != null) return;
         liveUpdates = new WorkspaceLiveUpdates(() -> { liveHandler.removeCallbacks(liveChanged); liveHandler.postDelayed(liveChanged, 350); }); liveHandler.post(livePulse);
     }
     private void stopLiveUpdates() { liveHandler.removeCallbacksAndMessages(null); if (liveUpdates != null) liveUpdates.close(); liveUpdates = null; }
@@ -410,27 +411,32 @@ public final class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status);
+        loadingStatus = status;
         WorkspaceMotion.enter(panel, dp(14));
     }
-    private void signedIn(JSONObject result) {
+    private void openLoadedWorkspace(JSONObject result) {
+        loadingStatus = null;
         busy = false;
+        data = result;
+        showWorkspace();
+    }
+    private void signedIn(JSONObject result) {
         offline = false;
         resetAccountViews();
-        data = result;
         revealNextPage = true;
-        showWorkspace();
-        if (!WorkspaceMotion.enabled(this)) return;
-        // Overlay only the new workspace. Never hold up navigation or replay on sync.
-        TextView welcome = label("Welcome back to Jeff VA", 15, true);
-        welcome.setTextColor(Color.WHITE);
-        welcome.setBackground(shape(0xFF1B3159, 18, false));
-        welcome.setPadding(dp(20), dp(12), dp(20), dp(12));
-        android.view.ViewGroup host = findViewById(android.R.id.content);
-        FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
-        host.addView(welcome, placement);
-        WorkspaceMotion.enter(welcome, dp(18));
-        welcome.postDelayed(() -> welcome.animate().alpha(0f).translationY(-dp(20))
-            .setDuration(230).withEndAction(() -> host.removeView(welcome)).start(), 850);
+        TextView welcome = loadingStatus;
+        if (!WorkspaceMotion.enabled(this)) {
+            openLoadedWorkspace(result);
+            return;
+        }
+        welcome.setText(R.string.workspace_welcome);
+        WorkspaceMotion.enter(welcome, dp(10));
+        welcome.postDelayed(() -> {
+            if (isDestroyed() || isFinishing() || loadingStatus != welcome) return;
+            welcome.animate().alpha(0f).translationY(-dp(10)).setDuration(230).withEndAction(() -> {
+                if (!isDestroyed() && !isFinishing() && loadingStatus == welcome) openLoadedWorkspace(result);
+            }).start();
+        }, 850);
     }
     private EditText input(LinearLayout parent, String title, String value, int type) {
         addText(parent, title, 13, true); EditText input = new EditText(this); input.setSingleLine(type != (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE));
@@ -444,6 +450,7 @@ public final class MainActivity extends Activity {
         input.setBackground(field); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(16); parent.addView(input, params); return input;
     }
     private void showLogin(String error) {
+        loadingStatus = null;
         busy = false; base();
         LinearLayout scene = scroll(root, true);
         scene.setGravity(Gravity.CENTER);
@@ -531,6 +538,8 @@ public final class MainActivity extends Activity {
     }
     private void navigate(String destination) { hideKeyboard(); revealNextPage = !page.equals(destination); page = destination; query = ""; filter = "All"; listOrder = destination.equals("To apply") ? "Due date" : "Newest"; if (destination.equals("Daily tasks")) taskSection = "To do"; showWorkspace(); }
     private void showWorkspace() {
+        // A notification can change the destination while sign-in is still in progress.
+        if (loadingStatus != null) return;
         liveDirty = false; startLiveUpdates();
         queueReminderUpdate();
         base(); workspaceVisible = true; toolbar = row(); toolbar.setPadding(dp(18), dp(12), dp(18), dp(12));
@@ -1089,7 +1098,15 @@ public final class MainActivity extends Activity {
                     if (patch.optString("type").equals("payable")) { patch.put("account", "unassigned"); if (patch.optString("payee").trim().isEmpty()) throw new Exception("Enter who this payment is for."); }
                 }
                 if (collection.equals("applications") && original != null && !text(original, "status").equals(patch.optString("status", text(original, "status")))) patch.put("manualStatusChangedAt", WorkspaceModel.now());
-                if (collection.equals("invoices")) patch.put("paymentStatus", "paid");
+                if (collection.equals("invoices")) {
+                    boolean partial = "Partial".equals(patch.optString("settlement"));
+                    patch.remove("settlement");
+                    if (partial && !(patch.optDouble("amountReceived", 0) > 0 && patch.optDouble("amountInvoiced", 0) > patch.optDouble("amountReceived")))
+                        throw new Exception("Enter the invoice total and a smaller positive amount received.");
+                    patch.put("paymentStatus", partial ? "partial" : "paid");
+                    patch.put("partialAt", partial ? patch.optString("paidAt") : "");
+                    if (partial) patch.put("paidAt", "");
+                }
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false); dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false); dialog.setCancelable(false);
                 save(collection, original, patch, new SaveCompletion() {
                     public void run() { dialog.dismiss(); }
@@ -1320,7 +1337,7 @@ public final class MainActivity extends Activity {
         metricRow(summary, "Expenses", money(totals.getLong("expense")), R.drawable.ic_ui_invoices);
         metricRow(summary, "To be paid", money(totals.getLong("payable")), R.drawable.ic_ui_calendar);
         Set<String> missingPhp = new HashSet<>();
-        for (JSONObject invoice : records("invoices")) if (!text(invoice, "paidAt").isEmpty() && text(invoice, "amountReceivedPhp").isEmpty()
+        for (JSONObject invoice : records("invoices")) if (!invoice.optBoolean("invoiceDraft") && text(invoice,"deletedAt").isEmpty() && !text(invoice, "paidAt").isEmpty() && text(invoice, "amountReceivedPhp").isEmpty()
             && !(text(invoice, "paymentCurrency").equalsIgnoreCase("PHP") && !text(invoice, "amountReceived").isEmpty())) missingPhp.add(text(invoice, "id"));
         if (!missingPhp.isEmpty()) addText(card(body), missingPhp.size() + " paid invoice(s) need an amount received in PHP before they can be included in these totals. Update their payment details in Invoices.", 14, false);
         JSONObject accounts = totals.getJSONObject("accounts");
@@ -1369,13 +1386,49 @@ public final class MainActivity extends Activity {
         catch (Exception error) { problem(error.getMessage()); }
     }
     private void invoices() {
-        choiceRow(body, "Payment status", filter, new String[]{"All", "Unpaid", "Paid"}, selected -> { filter = selected; showWorkspace(); });
+        choiceRow(body, "Payment status", filter, new String[]{"All", "Drafts", "Unpaid", "Paid"}, selected -> { filter = selected; showWorkspace(); });
         List<JSONObject> invoices = records("invoices"); Collections.reverse(invoices);
         int shown = 0; for (JSONObject invoice : invoices) {
-            String name = "Invoice " + text(invoice, "invoiceNumber"), status = text(invoice, "paidAt").isEmpty() ? "Unpaid" : "Paid";
+            if (!text(invoice, "deletedAt").isEmpty()) continue;
+            boolean draft = invoice.optBoolean("invoiceDraft");
+            if (draft && "sent".equals(text(invoice, "draftStatus"))) continue;
+            JSONObject document = draft ? invoice.optJSONObject("document") : invoice;
+            if (document == null) continue;
+            String name = "Invoice " + text(document, "invoiceNumber");
+            String status = draft ? "Drafts" : text(invoice, "paidAt").isEmpty() ? "Unpaid" : "Paid";
             if (!filter.equals("All") && !filter.equals(status)) continue;
+            String clientName = text(invoice, "clientName");
+            for (JSONObject client : records("applications"))
+                if (text(client,"id").equals(text(invoice,"clientId"))) clientName = text(client,"clientName");
             shown++;
-            LinearLayout card = card(body); addText(card, name, 17, true); addText(card, status + " · " + joined(invoice, "clientName", "sentAt"), 13, false);
+            LinearLayout card = card(body); addText(card, name, 17, true);
+            if (draft) {
+                String delivery = text(invoice,"autoDelivery");
+                boolean scheduled = "scheduled".equals(delivery);
+                addText(card, (scheduled ? "Scheduled" : delivery.isEmpty() ? "Draft" : "Check Gmail Sent") + " · " + clientName, 13, false);
+                addText(card, joined(document, "periodStart", "periodEnd", "currency"), 13, false);
+                clickable(card, () -> {
+                    LinearLayout details = detailsContent(document, "service", "issueDate", "dueDate", "periodStart", "periodEnd", "currency", "discountPercent", "taxPercent", "notes");
+                    JSONArray lines = document.optJSONArray("lines");
+                    for (int i = 0; lines != null && i < lines.length(); i++) {
+                        JSONObject line = lines.optJSONObject(i);
+                        if (line != null) addText(details, text(line,"description") + " · " + text(line,"quantity") + " × " + text(line,"rate"), 14, true);
+                    }
+                    addText(details, "Open the client's Invoices tab on the web to edit or approve the PDF.", 13, false);
+                    action(details, "Open Active Clients", true, () -> openExternal(BuildConfig.API_ORIGIN + "/hired"));
+                    detailDialog(name, details, null);
+                });
+                if (scheduled) action(card, "Cancel scheduled send", false, () -> {
+                    try { save("invoices", invoice, json("autoDelivery", "", "deliveryNote", "Manual review"), null); }
+                    catch (Exception error) { problem(error.getMessage()); }
+                });
+                continue;
+            }
+            boolean partial = "partial".equals(text(invoice,"paymentStatus"));
+            String due = text(invoice, "dueDate");
+            boolean overdue = "Unpaid".equals(status) && due.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") && due.compareTo(WorkspaceModel.today()) < 0;
+            addText(card, (partial ? "Partial" : status) + (overdue ? " · Overdue" : "") + " · " + clientName, 13, false);
+            addText(card, joined(invoice, "paymentCurrency", "amountInvoiced", "billingPeriod"), 13, false);
             clickable(card, () -> {
                 LinearLayout content = detailsContent(invoice, "invoiceNumber", "clientName", "sentAt", "dueDate", "paidAt", "amountInvoiced", "amountReceived", "paymentCurrency", "amountReceivedPhp", "paymentMethod", "paymentNote");
                 action(content, text(invoice, "paidAt").isEmpty() ? "Record payment" : "Edit payment", true, () -> invoicePayment(invoice));
@@ -1386,8 +1439,10 @@ public final class MainActivity extends Activity {
     }
     private void invoicePayment(JSONObject invoice) {
         try {
-            editor("Record invoice payment", "invoices", invoice, json("paidAt", WorkspaceModel.today(), "paymentCurrency", "USD"),
-                field("paidAt", "Payment date", "date", true), field("amountInvoiced", "Amount invoiced", "number", false), field("amountReceived", "Amount received", "number", true),
+            editor("Record invoice payment", "invoices", invoice, json("paidAt", text(invoice,"partialAt").isEmpty() ? WorkspaceModel.today() : text(invoice,"partialAt"), "paymentCurrency", "USD",
+                "settlement", "partial".equals(text(invoice,"paymentStatus")) ? "Partial" : "Paid", "amountReceived", text(invoice,"amountInvoiced")),
+                field("settlement", "Payment status", "choice", true, "Paid", "Partial"),
+                field("paidAt", "Payment date", "date", true), field("amountInvoiced", "Amount invoiced", "number", false), field("amountReceived", "Total received to date", "number", true),
                 field("paymentCurrency", "Currency", "choice", true, "USD", "PHP", "AUD", "CAD", "EUR", "GBP"), field("amountReceivedPhp", "Amount received in PHP", "number", false),
                 field("paymentFee", "Fee", "number", false), field("paymentMethod", "Payment method", "text", false), field("walletAccount", "Wallet account", "choice", true, "unassigned", "maribank", "gcash", "wise"),
                 field("paymentNote", "Payment note", "multiline", false));

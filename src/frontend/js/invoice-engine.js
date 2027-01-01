@@ -79,7 +79,10 @@
         logo:/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(issuer.logo || '') && issuer.logo.length <= 180000 ? issuer.logo : '' },
       payment:{ method:clean(payment.method,80), details:clean(payment.details,1400),options:(Array.isArray(payment.options)?payment.options:[]).slice(0,8).map(option=>({method:clean(option.method,80),details:clean(option.details,1400)})).filter(option=>option.method && option.details) },
       notes:clean(input.notes,1400),
-      schedule:{ enabled:schedule.enabled === true, day:Number.isInteger(Number(schedule.day)) ? Math.max(0,Math.min(6,Number(schedule.day))) : 1,
+      frequency:['monthly','biweekly'].includes(input.frequency)?input.frequency:'weekly',
+      includeWork:input.includeWork===true,
+      schedule:{ enabled:schedule.enabled === true,skipStart:validDate(schedule.skipStart)?schedule.skipStart:"", anchor:validDate(schedule.anchor)?weekStart(schedule.anchor):'2024-01-01',
+        day:Number.isInteger(Number(schedule.day)) ? Math.max(0,Math.min(6,Number(schedule.day))) : 1,
         hour:Number.isInteger(Number(schedule.hour)) ? Math.max(0,Math.min(23,Number(schedule.hour))) : 9, enabledAt:clean(schedule.enabledAt,40) }
     };
     zoneParts(Date.now(), result.timezone);
@@ -91,6 +94,7 @@
     if (!config.issuer.name || !config.issuer.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.issuer.email)) throw new Error('Add your business name and a valid business email.');
     if (!config.payment.method || !config.payment.details) throw new Error('Add a payment method and payment instructions.');
     if (cents(config.rate) <= 0) throw new Error('Add the agreed hourly rate or weekly fee. Monthly rates are not converted automatically.');
+    if(config.basis==='agreed' && config.frequency==='monthly')throw new Error('Choose a fixed monthly fee or logged hours for monthly billing.');
     if(config.basis==='agreed' && !config.weeklyHours)throw new Error('Add the agreed number of hours per week.');
     return config;
   }
@@ -132,12 +136,27 @@
     return `${year}-${String(highest+1).padStart(3,'0')}`;
   }
   const legacyInvoiceNumber = value => /^[A-Za-z0-9-]+-\d{8}-[A-F0-9]{6}$/.test(String(value || ''));
+  function period(date,frequency='weekly',anchor='2024-01-01') {
+    if(!validDate(date))throw new Error('Choose a billing date.');
+    if(frequency==='monthly'){
+      const start=date.slice(0,7)+'-01';
+      return {start,end:addDays(addDays(start,32).slice(0,7)+'-01',-1)};
+    }
+    let start=weekStart(date);
+    if(frequency==='biweekly' && (Date.parse(start)-Date.parse(weekStart(anchor)))%(14*DAY))start=addDays(start,-7);
+    return {start,end:addDays(start,frequency==='biweekly'?13:6)};
+  }
+  function overlaps(invoice,clientId,start,end){
+    if(invoice.clientId!==clientId || invoice.deletedAt || invoice.draftStatus==='sent')return false;
+    const first=invoice.document?.periodStart || invoice.startDate,last=invoice.document?.periodEnd || invoice.endDate;
+    return validDate(first) && validDate(last) && first<=end && last>=start;
+  }
   async function generate(client, tasks, configInput, date, now = new Date().toISOString(), invoices = []) {
-    const config = validateSettings(configInput), start = weekStart(date), end = addDays(start,6), id = await draftId(client.id,start);
+    const config = validateSettings(configInput), {start,end}=period(date,config.frequency,config.schedule.anchor), id = await draftId(client.id,start);
     const issueDate = localDate(now,config.timezone), warnings = [], lines = [];
     if (!active(client,issueDate)) throw Object.assign(new Error('Weekly draft generation is only available for active clients.'),{code:'INACTIVE_CLIENT'});
-    if (config.basis === 'weekly') lines.push({description:config.service,quantity:1,rate:config.rate,unit:'week'});
-    else if(config.basis==='agreed')lines.push({description:config.service,quantity:config.weeklyHours,rate:config.rate,unit:'hour'});
+    if (config.basis === 'weekly') lines.push({description:config.service,quantity:1,rate:config.rate,unit:config.frequency==='monthly'?'month':config.frequency==='biweekly'?'fortnight':'week'});
+    else if(config.basis==='agreed')lines.push({description:config.service,quantity:config.weeklyHours*(config.frequency==='biweekly'?2:1),rate:config.rate,unit:'hour'});
     else {
       const first = localInstant(start,0,config.timezone), last = localInstant(addDays(end,1),0,config.timezone), seen = new Set();
       for (const task of tasks.filter(task => task.clientId === client.id)) {
@@ -154,12 +173,19 @@
       if (!lines.length) throw Object.assign(new Error('No saved billable hours were found in this week. Add time entries or choose a fixed weekly fee.'),{code:'NO_BILLABLE_WORK'});
     }
     if (lines.length > 100) throw new Error('This week has more than 100 task lines. Group the services in a manual draft.');
+    const work=config.includeWork ? tasks.filter(t=>t.clientId===client.id && t.completedAt && Number.isFinite(Date.parse(t.completedAt)))
+      .filter(t=>{const day=localDate(t.completedAt,config.timezone);return day>=start && day<=end;})
+      .map(t=>clean(t.title,160)).filter(Boolean) : [];
+    const notes=config.notes || 'Please include the invoice number as your payment reference. Thank you for your business.';
+    const summary=work.length?'\n\nCompleted work\n'+work.map(title=>'- '+title).join('\n'):'';
+    if(notes.length+summary.length>1400)warnings.push('Work summary exceeds the notes limit. Add a shorter summary before sending.');
     const document = {
+      frequency:config.frequency,
       invoiceNumber:nextInvoiceNumber(invoices,issueDate.slice(0,4)),
       issueDate,dueDate:addDays(issueDate,config.termsDays),periodStart:start,periodEnd:end,currency:config.currency,
       issuer:config.issuer, billTo:{name:clean(client.clientName,200),contact:clean(client.contact,200),email:clean(client.email,200),address:clean(client.location,500)},
       payment:config.payment,service:config.service,lines,discountPercent:0,taxPercent:0,
-      notes:config.notes || 'Please include the invoice number as your payment reference. Thank you for your business.',
+      notes:notes+(notes.length+summary.length<=1400?summary:''),
       warnings:[...new Set(warnings)],basis:config.basis,timezone:config.timezone,
       workSchedule:workDuration(config.weeklyHours,config.workdays)
     };
@@ -167,17 +193,26 @@
   }
   function readyAlert(draft) {
     return {id:`invoice-ready|${draft.id}`,type:'invoice-ready',invoiceDraftId:draft.id,applicationId:draft.clientId,clientName:draft.document.billTo.name,
-      subject:'Invoice is ready for preview',from:'Invoice check',date:draft.createdAt,unread:true};
+      subject:draft.autoDelivery==='scheduled'?'Invoice scheduled for automatic delivery':draft.autoDelivery?'Check invoice delivery in Gmail':'Invoice is ready for preview',from:'Invoice check',date:draft.createdAt,unread:true};
+  }
+  // Preparation follows the close of a complete billing period. Monthly runs on the first.
+  function scheduleWindow(input,now=Date.now()){
+    const config=settings(input), {frequency,timezone,schedule}=config;
+    const date=localDate(now,timezone);
+    let boundary=period(date,frequency,schedule.anchor).start;
+    const runDay=first=>frequency==='monthly'?first:addDays(first,(schedule.day+6)%7);
+    if(localInstant(runDay(boundary),schedule.hour,timezone)>new Date(now).getTime()){
+      boundary=period(addDays(boundary,-1),frequency,schedule.anchor).start;
+    }
+    const previous=period(addDays(boundary,-1),frequency,schedule.anchor);
+    const next=addDays(period(boundary,frequency,schedule.anchor).end,1);
+    return {...previous,scheduled:localInstant(runDay(boundary),schedule.hour,timezone),nextDate:runDay(next),nextStart:boundary};
   }
   function dueWeek(input, now = Date.now()) {
     const config = settings(input);
     if (!config.schedule.enabled || !Number.isFinite(Date.parse(config.schedule.enabledAt))) return null;
-    const current = localDate(now,config.timezone), weekday = new Date(current+'T12:00:00Z').getUTCDay();
-    let dueDate = addDays(current,-((weekday - config.schedule.day + 7) % 7));
-    let due = localInstant(dueDate,config.schedule.hour,config.timezone);
-    if (due > new Date(now).getTime()) {dueDate = addDays(dueDate,-7);due = localInstant(dueDate,config.schedule.hour,config.timezone);}
-    if (due < Date.parse(config.schedule.enabledAt)) return null;
-    return addDays(weekStart(dueDate),-7);
+    const window=scheduleWindow(config,now);
+    return window.scheduled<Date.parse(config.schedule.enabledAt) || config.schedule.skipStart===window.start?null:window.start;
   }
   function validateDocument(input) {
     const document = JSON.parse(JSON.stringify(input));
@@ -237,5 +272,5 @@
     const terms=`<footer class="invoice-paper-terms"><h3>NOTES & TERMS</h3><p>${multiline(String(d.notes || '').replace(/thank you for your business[.!]?/gi,'').trim())}</p><span>Thank you for your business.</span></footer>`;
     return `<article class="invoice-paper"><header class="invoice-paper-header"><div class="invoice-brand">${logo}${identity}</div><div class="invoice-heading"><span>INVOICE</span><strong>${e(d.invoiceNumber)}</strong></div></header><section class="invoice-paper-parties"><h3>INVOICE SUMMARY</h3>${parties}</section><table class="invoice-paper-lines"><thead><tr><th>Description</th><th>Qty / hours</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${totals.lines.map((line,index)=>`<tr><td><strong>${multiline(line.description)}</strong>${index===0?schedule:''}<small>${e(line.unit)}</small></td><td>${line.quantity}</td><td>${e(rateLabel(line,d.currency))}</td><td>${e(money(line.amountCents,d.currency))}</td></tr>`).join('')}</tbody></table><section class="invoice-paper-totals"><dl>${totals.discountCents || totals.taxCents ? `<div><dt>Subtotal</dt><dd>${e(money(totals.subtotalCents,d.currency))}</dd></div>` : ''}${totals.discountCents ? `<div><dt>Discount (${e(d.discountPercent)}%)</dt><dd>-${e(money(totals.discountCents,d.currency))}</dd></div>`:''}${totals.taxCents ? `<div><dt>Tax (${e(d.taxPercent)}%)</dt><dd>${e(money(totals.taxCents,d.currency))}</dd></div>`:''}<div class="invoice-total"><dt>Total due</dt><dd>${e(money(totals.totalCents,d.currency))}</dd></div></dl></section><section class="invoice-paper-payment"><h3>PAYMENT OPTIONS</h3><table class="invoice-payment-table"><colgroup><col class="invoice-payment-method-col"><col class="invoice-payment-label-col"><col></colgroup><thead><tr><th>Method</th><th>Account / detail</th><th>Information</th></tr></thead><tbody>${paymentRows(d.payment).map(group=>{const brand=/^(wise|paypal)$/i.test(group.method)?group.method.toLowerCase():null;const rows=group.rows.length?group.rows:[{label:'Instructions',value:''}];return rows.map((row,index)=>`<tr>${index===0?`<th scope="rowgroup" rowspan="${rows.length}">${brand?`<img class="invoice-payment-logo invoice-payment-logo-${brand}" src="images/payment-${brand}.png" alt="${e(group.method)}">`:e(group.method)}</th>`:''}<td>${e(row.label)}</td><td>${multiline(row.value)}</td></tr>`).join('');}).join('')}</tbody></table></section>${terms}</article>`;
   }
-  return {currencies,validDate,addDays,weekStart,localDate,localInstant,settings,validateSettings,cents,money,formatDate,calculate,draftId,generate,readyAlert,dueWeek,validateDocument,paymentChoices,nextInvoiceNumber,legacyInvoiceNumber,workDuration,durationLabel,rateLabel,paymentRows,billToRows,html,escape};
+  return {currencies,validDate,addDays,weekStart,localDate,localInstant,settings,validateSettings,cents,money,formatDate,calculate,draftId,generate,readyAlert,dueWeek,validateDocument,paymentChoices,nextInvoiceNumber,legacyInvoiceNumber,workDuration,durationLabel,rateLabel,paymentRows,billToRows,html,escape,period,scheduleWindow,overlaps,active};
 });

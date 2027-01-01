@@ -628,6 +628,7 @@
   }
 
   function setAuthenticated(value) {
+    $('#workspaceShell').hidden = !value;
     if (value) document.body.classList.add('authenticated');
     else {
       document.body.classList.remove('authenticated');
@@ -827,7 +828,7 @@
     transition.hidden = false;
     document.body.classList.add('auth-loading');
     welcomeTransitionStartedAt = performance.now();
-    requestAnimationFrame(() => transition.classList.add('is-visible'));
+    transition.classList.add('is-visible');
   }
 
   function startWelcomeTransition(user) {
@@ -848,8 +849,9 @@
     await new Promise(resolve => setTimeout(resolve, Math.max(0, minimumDuration - elapsed)));
     transition.classList.remove('is-visible');
     transition.classList.add('is-leaving');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    await new Promise(resolve => setTimeout(resolve, reducedMotion ? 0 : 100));
+    // Wait for the overlay itself, never the looping spinner inside it.
+    const fades = transition.getAnimations().filter(animation => animation.transitionProperty === 'opacity');
+    await Promise.allSettled(fades.map(animation => animation.finished));
     transition.hidden = true;
     transition.classList.remove('is-leaving');
     document.body.classList.remove('auth-loading');
@@ -891,7 +893,6 @@
     renderAccountAccess();
     dataReady = false;
     supabaseDataLoaded = false;
-    setAuthenticated(true);
     if (showOverview && activeView !== 'weekly-report') showView('dashboard');
     subscribeToAppState(user.id);
     if (!applyReminderTimer) applyReminderTimer = setInterval(() => {
@@ -969,6 +970,8 @@
       await finishWelcomeTransition();
       initializingUserId = null;
     }
+    if (currentUser?.id !== user.id) return;
+    setAuthenticated(true);
     if (workspaceRenderFailed) return;
     scheduleYearReview();
     if (startupMessage) {
