@@ -43,7 +43,7 @@ body #inboxView .email-sender-line .sent-email-badge { flex: 0 0 auto; margin: 0
   #utilityMenuButton > span:first-child { display: grid; place-items: center; flex: none; }
   body:not(.sidebar-collapsed) .app-shell { grid-template-columns: 68px minmax(0, 1fr); }
   body:not(.sidebar-collapsed) .sidebar { width: 68px; padding: 14px 7px 10px; }
-  html:has(dialog[open]) body:not(.sidebar-collapsed) .sidebar { width: 68px; }
+  html:has(dialog[open]:where(:not(#quickSearchModal))) body:not(.sidebar-collapsed) .sidebar { width: 68px; }
   body:not(.sidebar-collapsed) .sidebar .sidebar-brand-row { justify-content: center; padding: 0 0 14px; }
   body:not(.sidebar-collapsed) .sidebar :is(.brand-label, .nav-label, .nav-group-label, .nav-count, .sidebar-toggle, .sidebar-utility-chevron) { display: none; }
   body:not(.sidebar-collapsed) .sidebar .brand { padding: 0; }

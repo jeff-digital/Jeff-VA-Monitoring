@@ -34,6 +34,8 @@ vm.runInContext(source, context);
 (async () => {
   const shell = fs.readFileSync('src/frontend/js/modules/pages/06-shell-events.js', 'utf8');
   vm.runInContext(shell.slice(shell.indexOf('  const quickSearchPages ='), shell.indexOf("  $('#openQuickSearch').addEventListener")), context);
+  const inbox = ['2026-01-01', '2026-01-04', '2026-01-02', '2026-01-04', '2026-01-03', 'invalid'].map((date, id) => ({ id, date }));
+  assert.deepEqual(Array.from(context.recentQuickEmails(inbox), item => item.id), [1, 3, 4]);
   context.openQuickSearch();
   assert.equal($('#quickAppSearchPanel').hidden, false, 'Search opens existing app search first');
   assert.equal($('#researchPanel').hidden, true);

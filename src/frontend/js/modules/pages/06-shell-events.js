@@ -40,44 +40,92 @@
   }
 
   const quickSearchPages = [
-    { id: 'dashboard', label: 'Dashboard', detail: 'Your overview', icon: 'fa-house' },
-    { id: 'salary-calculator', label: 'Salary calculator', detail: 'Convert pay and money between currencies, including Philippine pesos', icon: 'fa-calculator' },
-    { id: 'applications', label: 'Applications', detail: 'Search and manage your pipeline', icon: 'fa-file-lines' },
-    { id: 'inbox', label: 'Email inbox', detail: 'Open your email workspace', icon: 'fa-envelope' },
-    { id: 'daily-task', label: 'Daily Tasks', detail: 'Review today’s tasks', icon: 'fa-list-check' },
-    { id: 'to-apply', label: 'Application reminders', detail: 'Review application reminders', icon: 'fa-clipboard-list' },
-    { id: 'hired', label: 'Clients', detail: 'View active and ended contracts', icon: 'fa-user-check' },
-    { id: 'documents', label: 'Career tools', detail: 'Open your tools library', icon: 'fa-toolbox' },
-    { id: 'subscriptions', label: 'Account subscriptions', detail: 'Paid accounts, expiry dates and renewal decisions', icon: 'fa-arrows-rotate' },
-    { id: 'wallet', label: 'Wallet', detail: 'Income, expenses, salary and account balances', icon: 'fa-wallet' },
-    { id: 'weekly-report', label: 'Weekly report', detail: 'Review or export this week’s report', icon: 'fa-calendar-week' },
-    { id: 'settings', label: 'Settings', detail: 'Manage your workspace preferences', icon: 'fa-gear' }
+    { id: 'dashboard', label: 'Dashboard', detail: 'Your overview', icon: 'house' },
+    { id: 'salary-calculator', label: 'Salary calculator', detail: 'Convert pay between currencies', icon: 'calculator' },
+    { id: 'applications', label: 'Applications', detail: 'Search and manage your pipeline', icon: 'file-lines' },
+    { id: 'inbox', label: 'Email inbox', detail: 'Open your email workspace', icon: 'envelope' },
+    { id: 'daily-task', label: 'Daily Tasks', detail: 'Review today’s tasks', icon: 'list-check' },
+    { id: 'to-apply', label: 'Application reminders', detail: 'Review application reminders', icon: 'clipboard-list' },
+    { id: 'hired', label: 'Clients', detail: 'View active and ended contracts', icon: 'user-check' },
+    { id: 'documents', label: 'Career tools', detail: 'Open your tools library', icon: 'toolbox' },
+    { id: 'subscriptions', label: 'Account subscriptions', detail: 'Paid accounts, expiry dates and renewal decisions', icon: 'arrows-rotate' },
+    { id: 'wallet', label: 'Wallet', detail: 'Income, expenses, salary and account balances', icon: 'wallet' },
+    { id: 'weekly-report', label: 'Weekly report', detail: 'Review or export this week’s report', icon: 'calendar-week' },
+    { id: 'settings', label: 'Settings', detail: 'Manage your workspace preferences', icon: 'gear' }
   ];
+
+  function quickResultIcon(name) {
+    const paths = {
+      house: 'M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9',
+      calculator: 'M5 2h14v20H5zM8 6h8M9 11h.1m5.9 0h.1M9 15h.1m5.9 0h.1M9 19h.1m5.9 0h.1',
+      'file-lines': 'M5 2h10l4 4v16H5zM14 2v5h5M9 11h6m-6 4h6',
+      envelope: 'M2 5h20v14H2zM2 6l10 8L22 6',
+      'list-check': 'M2 6l2 2 4-5M2 16l2 2 4-5M11 6h10m-10 10h10',
+      'clipboard-list': 'M9 4H5v18h14V4h-4M9 2h6v5H9zM9 12h6m-6 5h6',
+      'user-check': 'M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21a7 7 0 0 1 14 0m-1-10 2 2 5-5',
+      toolbox: 'M2 7h20v13H2zM8 7V4h8v3M2 12h20M8 11v3m8-3v3',
+      'arrows-rotate': 'M3 10a9 9 0 0 1 17-2l1 1V4m0 5h-5M21 14a9 9 0 0 1-17 2l-1-1v5m0-5h5',
+      wallet: 'M20 8H5a2 2 0 0 1 0-4h13v4M3 6v14h17V8M21 12h-6v4h6z',
+      'calendar-week': 'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 15h10',
+      gear: 'M3 6h4m4 0h10M3 18h10m4 0h4M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+      building: 'M4 21V3h11v18M15 10h5v11M2 21h20M8 7h3m-3 4h3m-3 4h3',
+      next: 'M9 6l6 6-6 6'
+    };
+    return `<svg data-icon="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+  }
+
+  // Keep just the three newest messages. Preserve inbox order for equal dates.
+  function recentQuickEmails(emails) {
+    const recent = [];
+    for (const item of emails) {
+      const time = new Date(item.date || 0).getTime() || 0;
+      if (recent.length === 3 && time <= recent[2].time) continue;
+      let index = recent.length;
+      while (index && time > recent[index - 1].time) index--;
+      recent.splice(index, 0, { item, time });
+      if (recent.length > 3) recent.pop();
+    }
+    return recent.map(entry => entry.item);
+  }
+
+  function quickMatches(items, query, fields, limit) {
+    const found = [];
+    for (const item of items) {
+      if (fields(item).join(' ').toLowerCase().includes(query)) found.push(item);
+      if (found.length === limit) break;
+    }
+    return found;
+  }
 
   function renderQuickSearchResults(query = '') {
     const normalizedQuery = query.trim().toLowerCase();
     const matches = [];
-    quickSearchPages.filter(page => !normalizedQuery || `${page.label} ${page.detail}`.toLowerCase().includes(normalizedQuery))
-      .forEach(page => matches.push(`<button class="quick-search-result" type="button" role="option" data-quick-page="${page.id}"><i class="fa-solid ${page.icon}" aria-hidden="true"></i><span><strong>${escapeHtml(page.label)}</strong><small>${escapeHtml(page.detail)}</small></span><kbd>Page</kbd></button>`));
-    const applications = data.applications.filter(item => !normalizedQuery
-      ? true
-      : [item.clientName, item.contact, item.role, item.platform, item.status].join(' ').toLowerCase().includes(normalizedQuery))
-      .slice(0, normalizedQuery ? 6 : 5);
-    applications.forEach(item => matches.push(`<button class="quick-search-result" type="button" role="option" data-quick-application="${escapeHtml(item.id)}"><i class="fa-regular fa-building" aria-hidden="true"></i><span><strong>${escapeHtml(item.clientName)}</strong><small>${escapeHtml([item.role, item.platform, item.status].filter(Boolean).join(' · '))}</small></span><kbd>Application</kbd></button>`));
+    const group = (title, rows) => {
+      if (rows.length) matches.push(`<section class="search-group"><h3>${title}</h3>${rows.join('')}</section>`);
+    };
+    const pages = quickSearchPages.filter(page => !normalizedQuery || `${page.label} ${page.detail}`.toLowerCase().includes(normalizedQuery));
+    group('Pages', pages.map(page => `<button class="quick-search-result" type="button" data-quick-page="${page.id}">${quickResultIcon(page.icon)}<span><strong>${escapeHtml(page.label)}</strong><small>${escapeHtml(page.detail)}</small></span>${quickResultIcon('next')}</button>`));
+    const applications = normalizedQuery
+      ? quickMatches(data.applications, normalizedQuery, item => [item.clientName, item.contact, item.role, item.platform, item.status], 6)
+      : data.applications.slice(0, 5);
+    group('Applications', applications.map(item => `<button class="quick-search-result" type="button" data-quick-application="${escapeHtml(item.id)}">${quickResultIcon('building')}<span><strong>${escapeHtml(item.clientName)}</strong><small>${escapeHtml([item.role, item.platform, item.status].filter(Boolean).join(' · '))}</small></span>${quickResultIcon('next')}</button>`));
     const emails = normalizedQuery
-      ? data.emails.filter(item => [item.from, item.to, item.subject, item.body].join(' ').toLowerCase().includes(normalizedQuery)).slice(0, 5)
-      : sortByDate(data.emails, item => item.date).slice(0, 3);
-    emails.forEach(item => matches.push(`<button class="quick-search-result" type="button" role="option" data-quick-email="${escapeHtml(item.id)}"><i class="fa-regular fa-envelope" aria-hidden="true"></i><span><strong>${escapeHtml(item.subject || '(No subject)')}</strong><small>${escapeHtml(item.from || item.to || 'Email')}</small></span><kbd>${normalizedQuery ? 'Email' : 'Recent'}</kbd></button>`));
+      ? quickMatches(data.emails, normalizedQuery, item => [item.from, item.to, item.subject, item.body], 5)
+      : recentQuickEmails(data.emails);
+    group(normalizedQuery ? 'Emails' : 'Recent emails', emails.map(item => `<button class="quick-search-result" type="button" data-quick-email="${escapeHtml(item.id)}">${quickResultIcon('envelope')}<span><strong>${escapeHtml(item.subject || '(No subject)')}</strong><small>${escapeHtml(item.from || item.to || 'Email')}</small></span>${quickResultIcon('next')}</button>`));
+    if ($('#quickSearchModal').open) $('#quickSearchResults').scrollTop = 0;
     $('#quickSearchResults').innerHTML = matches.length
       ? matches.join('')
-      : '<p class="quick-search-empty">No matching pages, applications, or emails.</p>';
+      : '<p class="quick-search-empty"><strong>No matches found</strong>Try a page name, company, or email subject.</p>';
   }
 
   function openQuickSearch() {
-    $('#quickSearchModal').showModal();
+    const modal = $('#quickSearchModal');
     $('#quickSearchInput').value = '';
     renderQuickSearchResults();
-    setQuickSearchMode('app');
+    setQuickSearchMode('app', false, true);
+    modal.showModal();
+    $('#quickSearchResults').scrollTop = 0;
   }
 
   $('#openQuickSearch').addEventListener('click', openQuickSearch);

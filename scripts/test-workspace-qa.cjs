@@ -221,9 +221,19 @@ const routes = {
       await page.locator('#openQuickSearch').click();
       for (const [view, icon] of Object.entries({ applications: 'file-lines', 'to-apply': 'clipboard-list', hired: 'user-check', subscriptions: 'arrows-rotate' })) {
         assert.equal(await page.locator(`#mainSidebar [data-view="${view}"] .fa-${icon}`).count(), 1);
-        assert.equal(await page.locator(`[data-quick-page="${view}"] .fa-${icon}[aria-hidden="true"]`).count(), 1);
+        assert.equal(await page.locator(`[data-quick-page="${view}"] svg[data-icon="${icon}"][aria-hidden="true"]`).count(), 1);
       }
       await page.locator('#quickSearchInput').fill('QA Studio');
+      const searchSize = () => page.locator('#quickSearchModal').evaluate(el => [el.offsetWidth, el.offsetHeight]);
+      const initialSize = await searchSize();
+      await page.locator('#researchModeTab').click();
+      assert.deepEqual(await searchSize(), initialSize);
+      await page.locator('#researchPrompt').fill('Unsent sample');
+      await page.locator('#appSearchModeTab').click();
+      assert.equal(await page.locator('#quickSearchInput').inputValue(), 'QA Studio');
+      await page.locator('#researchModeTab').click();
+      assert.equal(await page.locator('#researchPrompt').inputValue(), 'Unsent sample');
+      await page.locator('#appSearchModeTab').click();
       await page.keyboard.press('Escape');
       await page.locator('#notificationButton').click();
       await page.locator('#notificationPanel').waitFor();

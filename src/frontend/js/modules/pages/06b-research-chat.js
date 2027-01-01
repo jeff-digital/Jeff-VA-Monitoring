@@ -1,5 +1,8 @@
   const researchChats = new Map();
   let researchRenderedUserId = null;
+  let renderedResearchChat;
+  let renderedResearchReady;
+  let researchScrollPending = false;
   const RESEARCH_CHAT_KEY = 'jeff-va-research-chat-v1:';
   const researchUsageByUser = new Map();
 
@@ -40,6 +43,11 @@
     note.hidden = !note.textContent;
     $('#researchUsageReset').textContent = 'Resets 8 AM · PH';
     $('#researchSend').disabled = !currentUser || !dataReady || Boolean(currentResearchChat()?.busy) || !usage || limited;
+    if (currentUser && !currentResearchChat()?.busy) {
+      $('#researchStatus').textContent = limited || (!usage && entry?.error)
+        ? note.textContent : !usage ? 'Checking daily usage…'
+          : 'Tasks require confirmation. Application checks use the selected record and matching saved emails.';
+    }
     $('#refreshResearchUsage').disabled = !currentUser || Boolean(entry?.pending);
   }
 
@@ -164,7 +172,16 @@
     const chat = currentResearchChat();
     const messages = $('#researchMessages');
     if (!messages) return;
-    const welcome = '<div class="research-welcome"><span class="research-welcome-icon" aria-hidden="true">✦</span><h3>What would you like to work through?</h3><p>Plan your work, check an application, or research a topic.</p><div class="research-suggestions"><button type="button" data-research-prompt="Create a daily task for tomorrow: finish the client video.">Create a task</button><button type="button" data-research-prompt="Compare hourly and monthly freelance pricing, with examples.">Compare options</button><button type="button" data-research-prompt="Have I received any updates on my application?">Check an application</button></div></div>';
+    const welcome = `<div class="research-welcome">
+      <span class="research-welcome-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6"/></svg></span>
+      <h3>How can I help today?</h3>
+      <p>Start with a suggestion or ask your own question.</p>
+      <div class="research-suggestions">
+        <button type="button" data-research-prompt="Create a daily task for tomorrow: finish the client video."><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M9 15l2 2 4-4"/></svg><strong>Create a task</strong><small>Plan tomorrow’s work</small></button>
+        <button type="button" data-research-prompt="Compare hourly and monthly freelance pricing, with examples."><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg><strong>Compare options</strong><small>Hourly vs. monthly rates</small></button>
+        <button type="button" data-research-prompt="Have I received any updates on my application?"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M14 20H4V3h11l4 4v3M8 8h5m-5 4h2m10 4a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-1 3 3 3"/></svg><strong>Check an application</strong><small>Find recent updates</small></button>
+      </div>
+    </div>`;
     messages.innerHTML = chat?.messages.length ? chat.messages.map(renderResearchMessage).join('') : welcome;
     if (chat?.busy) messages.innerHTML += '<div class="research-working" role="status"><span class="news-category-loader-ring" aria-hidden="true"></span> Preparing your answer…</div>';
     $('#researchError').textContent = chat?.error || '';
@@ -174,22 +191,44 @@
     $('#researchNewChat').disabled = !chat || chat.busy || !chat.messages.length;
     $('#researchPrompt').disabled = !currentUser || !dataReady || Boolean(chat?.busy);
     $('#researchStatus').textContent = !currentUser ? 'Sign in to use the assistant.' : chat?.busy ? 'You can close this window and return while the answer is prepared.' : 'Tasks need confirmation. Application checks use only the selected record and saved matched emails.';
-    messages.scrollTop = chat?.messages.length ? messages.scrollHeight : 0;
+    renderedResearchChat = chat;
+    renderedResearchReady = dataReady;
+    researchScrollPending = Boolean(chat?.messages.length);
+    if (researchScrollPending) requestAnimationFrame(scrollToLatestResearchMessage);
     renderResearchUsage();
   }
 
-  function setQuickSearchMode(mode) {
+  function scrollToLatestResearchMessage() {
+    if (!researchScrollPending || $('#researchPanel').hidden || !$('#quickSearchModal').open) return;
+    const messages = $('#researchMessages');
+    messages.scrollTop = messages.scrollHeight;
+    researchScrollPending = false;
+  }
+
+  function setQuickSearchMode(mode, focusTab = false, opening = false) {
     const ai = mode === 'ai';
     $('#researchUsagePanel').open = false;
     $('#quickSearchModal').classList.toggle('is-research', ai);
     $('#quickAppSearchPanel').hidden = ai;
     $('#researchPanel').hidden = !ai;
-    $('#quickSearchTitle').textContent = ai ? 'Research & reasoning' : 'Search your workspace';
+    $('#quickSearchTitle').textContent = ai ? 'AI assistant' : 'Workspace search';
     $('#researchModelLabel').hidden = !ai;
     $('#researchModeTab').setAttribute('aria-selected', String(ai));
     $('#appSearchModeTab').setAttribute('aria-selected', String(!ai));
-    if (ai) { renderResearchChat(); refreshResearchUsage(); }
-    requestAnimationFrame(() => (ai ? $('#researchPrompt') : $('#quickSearchInput')).focus());
+    if (ai) {
+      // Message changes already render on send, completion and task confirmation.
+      if (renderedResearchChat !== currentResearchChat() || renderedResearchReady !== dataReady) renderResearchChat();
+      else renderResearchUsage();
+      refreshResearchUsage();
+    }
+    if (opening) return; // showModal focuses the search input via autofocus.
+    const target = focusTab ? (ai ? '#researchModeTab' : '#appSearchModeTab')
+      : (ai ? '#researchPrompt' : '#quickSearchInput');
+    requestAnimationFrame(() => {
+      if (!$('#quickSearchModal').open || $('#researchPanel').hidden === ai) return;
+      if (ai) scrollToLatestResearchMessage();
+      $(target).focus({ preventScroll: true });
+    });
   }
 
   async function submitResearchQuestion(event) {
@@ -254,6 +293,12 @@
     } finally { chat.busy = false; renderResearchChat(); }
   }
 
+  $('.research-tabs')?.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const ai = event.key === 'End' || (event.key !== 'Home' && event.target.id === 'appSearchModeTab');
+    setQuickSearchMode(ai ? 'ai' : 'app', true);
+  });
   $('#researchModeTab')?.addEventListener('click', () => setQuickSearchMode('ai'));
   $('#appSearchModeTab')?.addEventListener('click', () => setQuickSearchMode('app'));
   $('#closeQuickSearch')?.addEventListener('click', () => $('#quickSearchModal').close());
