@@ -21,7 +21,7 @@
     $('#dashboardWeeklyActivity').textContent = weeklyGoal
       ? `${weeklyApplicationCount} of ${weeklyGoal} ${weeklyGoal === 1 ? 'application' : 'applications'}`
       : plural(weeklyApplicationCount, 'application');
-    $('#dashboardWeeklyGoalLabel').textContent = weeklyGoal ? 'Weekly application goal' : 'Weekly goal not set';
+    $('#dashboardWeeklyGoalLabel').textContent = weeklyGoal ? 'Weekly submission goal' : 'Weekly goal not set';
     const weeklyProgress = $('#dashboardWeeklyProgress');
     weeklyProgress.hidden = !weeklyGoal;
     weeklyProgress.max = weeklyGoal || 1;
@@ -409,9 +409,12 @@
     $('#clientDashboardEndingCount').textContent = String(endingSoon);
     $('#clientDashboardEndedCount').textContent = String(endedContracts);
     $('#clientDashboardEndedDetail').textContent = endedContracts ? plural(endedContracts, 'contract') : 'No ended contracts';
-    $('#clientDashboardIncomeCard').hidden = !income;
+    const rated = clients.filter(item => isActiveContract(item) && clientDashboardMonthlyAmount(item) > 0).length;
+    $('#clientDashboardIncomeCard').hidden = false;
+    $('#clientDashboardIncomeCard p').textContent = !activeClients ? 'No active clients'
+      : rated ? 'Rates for ' + rated + ' of ' + plural(activeClients, 'active client') : 'No usable rates set';
     $('#clientDashboardIncome').textContent = income || '—';
-    $('#clientDashboardPanel .client-dashboard-stat-grid').classList.toggle('has-income', Boolean(income));
+    $('#clientDashboardPanel .client-dashboard-stat-grid').classList.add('has-income');
     renderClientDashboardTable(clients);
     renderClientDashboardTasks(clients);
     renderClientDashboardAttention(clients);

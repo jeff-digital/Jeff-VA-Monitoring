@@ -9,21 +9,15 @@ const $ = key => { if (!nodes.has(key)) nodes.set(key, { value: '', textContent:
 const context = vm.createContext({ $, applicationDateSort: 'all', applicationDateFilter: '2026-10-21',
   escapeHtml: value => String(value), emailDate: value => value, view: 'applications' });
 const matcher = read('02-email-matching.js');
-const defaultsStart = matcher.indexOf("    if (view === 'applications') {", matcher.indexOf('  function showView('));
-const defaultsEnd = matcher.indexOf("    if (view === 'hired')", defaultsStart);
-assert.ok(defaultsStart >= 0 && defaultsEnd > defaultsStart);
-const defaults = matcher.slice(defaultsStart, defaultsEnd);
-$('#statusFilter').value = 'Interview';
-vm.runInContext(defaults, context);
-assert.equal(context.applicationDateSort, '0');
-assert.equal(context.applicationDateFilter, '');
-assert.equal($('#applicationDateSort').value, '0');
-assert.equal($('#applicationDateFilter').value, '');
-assert.equal($('#statusFilter').value, 'Applied');
+// Navigation persistence is exercised in test-workspace-qa.cjs.
+context.applicationDateFilter = '';
+context.applicationDateSort = '0';
+$('#statusFilter').value = 'Applied';
 const start = matcher.indexOf('    const filterChips = [');
 const end = matcher.indexOf("    $$('[data-application-view]')", start);
 assert.ok(start >= 0 && end > start);
 vm.runInContext(`function renderApplications() {
+  const filtered = [];
   const query = $('#applicationSearch').value, dateFilter = applicationDateFilter;
   const status = $('#statusFilter').value, platform = $('#platformFilter').value;
   const employment = $('#applicationEmploymentFilter').value;
@@ -40,9 +34,9 @@ context.renderApplications();
 assert.match($('#applicationFilterChips').innerHTML, /Stage: Interview/);
 assert.match($('#applicationFilterChips').innerHTML, /Search: Acme/);
 context.applicationDateSort = 'all';
-vm.runInContext(defaults, context);
-assert.equal(context.applicationDateSort, '0', 'Returning to Applications restores This week');
-assert.equal($('#statusFilter').value, 'Applied', 'Returning restores Applied');
+context.renderApplications();
+assert.doesNotMatch($('#applicationFilterChips').innerHTML, /Week:/);
+assert.match($('#applicationFilterChips').innerHTML, /Stage: Interview/);
 const html = fs.readFileSync(path.join(__dirname, '../src/frontend/index.html'), 'utf8');
 assert.ok(html.includes('id="applicationStatusChips"'));
 assert.ok(read('pages/07-applications-page.js').includes('data-application-status-chip'));
@@ -55,4 +49,4 @@ $('#applicationEmploymentFilter').value = '';
 context.applicationDateSort = 'all';
 context.renderApplications();
 assert.equal($('#clearApplicationFilters').hidden, true);
-console.log('Applications keep the existing defaults and expose the employment filter chip.');
+console.log('Application chips reflect selected stage, week, search and employment filters.');

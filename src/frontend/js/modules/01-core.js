@@ -212,7 +212,8 @@
   }
 
   function userHasPasswordIdentity(user = currentUser) {
-    return Boolean(user?.app_metadata?.providers?.includes('email')
+    return Boolean(user?.app_metadata?.provider === 'email'
+      || user?.app_metadata?.providers?.includes('email')
       || user?.identities?.some(identity => identity.provider === 'email'));
   }
 
@@ -220,7 +221,10 @@
     if (session?.provider_token) return 'google';
     const savedProvider = sessionStorage.getItem(AUTH_PROVIDER_SESSION_KEY);
     if (savedProvider === 'google' || savedProvider === 'email') return savedProvider;
-    return !userHasPasswordIdentity(session?.user) ? 'google' : 'email';
+    const provider = session?.user?.app_metadata?.provider;
+    if (provider === 'email' || provider === 'google') return provider;
+    if (userHasPasswordIdentity(session?.user)) return 'email';
+    return session?.user?.identities?.some(identity => identity.provider === 'google') ? 'google' : null;
   }
 
   function hasAccountSettingsAccess() {
@@ -234,9 +238,10 @@
 
   function renderPasswordPage() {
     const isGoogleSession = activeAuthProvider === 'google';
+    const unknownProvider = !activeAuthProvider && !passwordRecoveryMode;
     const hasPassword = userHasPasswordIdentity() && !isGoogleSession;
     $('#accountGooglePasswordNotice').hidden = !isGoogleSession;
-    $('#passwordSettingsSection').hidden = isGoogleSession;
+    $('#passwordSettingsSection').hidden = isGoogleSession || unknownProvider;
     $('#passwordRecoverySection').hidden = isGoogleSession || !hasPassword;
     $('#currentPasswordField').hidden = isGoogleSession || passwordRecoveryMode || !hasPassword;
     $('#currentPassword').required = !isGoogleSession && !passwordRecoveryMode && hasPassword;
@@ -260,7 +265,7 @@
       id: `${user.id}:${signedInAt}`,
       userId: user.id,
       signedInAt,
-      provider: provider === 'google' ? 'Google' : 'Email and password'
+      provider: provider === 'google' ? 'Google' : provider === 'email' ? 'Email and password' : 'Unknown'
     }, ...history].slice(0, 20);
     return true;
   }
@@ -280,7 +285,7 @@
 
   function renderAccountPage() {
     if (!currentUser) return;
-    const provider = activeAuthProvider === 'google' ? 'Google' : activeAuthProvider === 'email' ? 'Email and password' : 'Supabase Auth';
+    const provider = activeAuthProvider === 'google' ? 'Google' : activeAuthProvider === 'email' ? 'Email and password' : 'Unknown';
     const projectHost = (() => {
       try { return new URL(window.SUPABASE_URL).host; } catch { return 'Not configured'; }
     })();
@@ -288,7 +293,7 @@
       ? 'Not configured'
       : !navigator.onLine
         ? 'Offline'
-        : 'Connected';
+        : 'Configured';
     const gmailSyncMessage = $('#accountGmailSyncStatus').textContent;
     const gmailNeedsAttention = /failed|expired|not set up|unavailable|paused|needs.*cloudflare/i.test(gmailSyncMessage);
     const gmailStatus = !navigator.onLine
@@ -555,6 +560,7 @@
     selectWorkspaceSettingsSection(passwordRecoveryMode ? 'security' : 'account');
     const modal = $('#settingsModal');
     if (!modal.open) modal.showModal();
+    updateWorkspaceTitle();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (modal.open) renderGmailSyncStatus();
     }));

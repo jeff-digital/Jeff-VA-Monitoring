@@ -110,9 +110,9 @@
         && (!employment || item.employmentType === employment) && dateMatches && weekMatches;
     });
     const filtered = eligible.filter(item => matchesStatus(item, status));
-    $('#applicationListLabel').textContent = String(pipeline.length);
-    $('#applicationListLabel').setAttribute('aria-label', plural(pipeline.length, 'application') + ' total. Show breakdown by source');
-    const chips = [['', 'All'], ['Applied', 'Applied'], ['Interview', 'Interview'], ['Offer', 'Offer'], ['Not selected', 'Rejected']];
+    $('#applicationListLabel').textContent = filtered.length + ' of ' + pipeline.length;
+    $('#applicationListLabel').setAttribute('aria-label', filtered.length + ' shown of ' + pipeline.length + ' total. Show breakdown by source');
+    const chips = [['', 'All stages'], ['Applied', 'Applied'], ['Interview', 'Interview'], ['Offer', 'Offer'], ['Not selected', 'Rejected']];
     const chipGroup = $('#applicationStatusChips');
     if (!chipGroup.children.length) chipGroup.innerHTML = chips.map(([value, label]) =>
       `<button type="button" data-application-status-chip="${value}">${label} <span></span></button>`).join('');
@@ -145,6 +145,11 @@
       applicationDateSort && applicationDateSort !== 'all' ? ['week', `Week: ${$('#applicationWeekDate').textContent}`] : null
     ].filter(Boolean);
     $('#applicationFilterChips').innerHTML = filterChips.map(([key, label]) => `<button class="filter-chip" type="button" data-remove-application-filter="${key}">${escapeHtml(label)} <span aria-hidden="true">×</span><span class="sr-only">Remove filter</span></button>`).join('');
+    if (filtered.some(item => dateFilter ? dateKey(item.appliedDate) !== dateFilter : weekRangeFilter && !isInWeeklyRange(applicationAppliedDate(item), weekRangeFilter))) {
+      const note = document.createElement('small');
+      note.textContent = 'Includes in-progress applications outside these dates.';
+      $('#applicationFilterChips').append(note);
+    }
     $('#clearApplicationFilters').hidden = filterChips.length === 0 && status !== 'Applied';
     $$('[data-application-view]').forEach(button => {
       const selected = button.dataset.applicationView === applicationViewMode;

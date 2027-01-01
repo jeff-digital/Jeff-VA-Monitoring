@@ -29,7 +29,7 @@
       body: 'Hi {{senderName}},\n\nThis is your subscription reminder: {{subscriptionName}} expires {{expiryTiming}} ({{expiryDate}}).\n{{subscriptionAccountLine}}\n\nYou can review or update this subscription in Jeff VA.\n\nJeff VA'
     },
     'proceed-application': {
-      name: 'Proceed application',
+      name: 'Share contact details with hiring team',
       subject: 'Application for {{role}}',
       body: 'Dear Hiring Team,\n\nThank you for the opportunity to move forward with my application for the {{role}} position. I am sharing my contact details below for your reference.\n\nFull name: Jeffrey S. Almocera\nEmail: almocerajeffreys@gmail.com\nPhone: +63 975 683 4839\nWebsite: jeffdigi.com\n\nPlease let me know if you need any additional information. I look forward to hearing from you about the next steps.\n\nBest regards,\nJeffrey S. Almocera\nalmocerajeffreys@gmail.com | +63 975-683-4839'
     },
@@ -1092,7 +1092,7 @@
       if (contractEmailMode) {
         successMessage = 'Contract email sent successfully.';
       } else if (activatingClient) {
-        successMessage = 'Email sent successfully. Client moved to Active Clients.';
+        successMessage = 'Email sent successfully. Client moved to Clients.';
       } else if (updatingClient) {
         successMessage = 'Updated document email sent successfully.';
       }

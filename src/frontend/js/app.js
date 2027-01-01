@@ -215,7 +215,8 @@
   }
 
   function userHasPasswordIdentity(user = currentUser) {
-    return Boolean(user?.app_metadata?.providers?.includes('email')
+    return Boolean(user?.app_metadata?.provider === 'email'
+      || user?.app_metadata?.providers?.includes('email')
       || user?.identities?.some(identity => identity.provider === 'email'));
   }
 
@@ -223,7 +224,10 @@
     if (session?.provider_token) return 'google';
     const savedProvider = sessionStorage.getItem(AUTH_PROVIDER_SESSION_KEY);
     if (savedProvider === 'google' || savedProvider === 'email') return savedProvider;
-    return !userHasPasswordIdentity(session?.user) ? 'google' : 'email';
+    const provider = session?.user?.app_metadata?.provider;
+    if (provider === 'email' || provider === 'google') return provider;
+    if (userHasPasswordIdentity(session?.user)) return 'email';
+    return session?.user?.identities?.some(identity => identity.provider === 'google') ? 'google' : null;
   }
 
   function hasAccountSettingsAccess() {
@@ -237,9 +241,10 @@
 
   function renderPasswordPage() {
     const isGoogleSession = activeAuthProvider === 'google';
+    const unknownProvider = !activeAuthProvider && !passwordRecoveryMode;
     const hasPassword = userHasPasswordIdentity() && !isGoogleSession;
     $('#accountGooglePasswordNotice').hidden = !isGoogleSession;
-    $('#passwordSettingsSection').hidden = isGoogleSession;
+    $('#passwordSettingsSection').hidden = isGoogleSession || unknownProvider;
     $('#passwordRecoverySection').hidden = isGoogleSession || !hasPassword;
     $('#currentPasswordField').hidden = isGoogleSession || passwordRecoveryMode || !hasPassword;
     $('#currentPassword').required = !isGoogleSession && !passwordRecoveryMode && hasPassword;
@@ -263,7 +268,7 @@
       id: `${user.id}:${signedInAt}`,
       userId: user.id,
       signedInAt,
-      provider: provider === 'google' ? 'Google' : 'Email and password'
+      provider: provider === 'google' ? 'Google' : provider === 'email' ? 'Email and password' : 'Unknown'
     }, ...history].slice(0, 20);
     return true;
   }
@@ -283,7 +288,7 @@
 
   function renderAccountPage() {
     if (!currentUser) return;
-    const provider = activeAuthProvider === 'google' ? 'Google' : activeAuthProvider === 'email' ? 'Email and password' : 'Supabase Auth';
+    const provider = activeAuthProvider === 'google' ? 'Google' : activeAuthProvider === 'email' ? 'Email and password' : 'Unknown';
     const projectHost = (() => {
       try { return new URL(window.SUPABASE_URL).host; } catch { return 'Not configured'; }
     })();
@@ -291,7 +296,7 @@
       ? 'Not configured'
       : !navigator.onLine
         ? 'Offline'
-        : 'Connected';
+        : 'Configured';
     const gmailSyncMessage = $('#accountGmailSyncStatus').textContent;
     const gmailNeedsAttention = /failed|expired|not set up|unavailable|paused|needs.*cloudflare/i.test(gmailSyncMessage);
     const gmailStatus = !navigator.onLine
@@ -558,6 +563,7 @@
     selectWorkspaceSettingsSection(passwordRecoveryMode ? 'security' : 'account');
     const modal = $('#settingsModal');
     if (!modal.open) modal.showModal();
+    updateWorkspaceTitle();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (modal.open) renderGmailSyncStatus();
     }));
@@ -2334,7 +2340,7 @@
     $('#dashboardWeeklyActivity').textContent = weeklyGoal
       ? `${weeklyApplicationCount} of ${weeklyGoal} ${weeklyGoal === 1 ? 'application' : 'applications'}`
       : plural(weeklyApplicationCount, 'application');
-    $('#dashboardWeeklyGoalLabel').textContent = weeklyGoal ? 'Weekly application goal' : 'Weekly goal not set';
+    $('#dashboardWeeklyGoalLabel').textContent = weeklyGoal ? 'Weekly submission goal' : 'Weekly goal not set';
     const weeklyProgress = $('#dashboardWeeklyProgress');
     weeklyProgress.hidden = !weeklyGoal;
     weeklyProgress.max = weeklyGoal || 1;
@@ -2722,9 +2728,12 @@
     $('#clientDashboardEndingCount').textContent = String(endingSoon);
     $('#clientDashboardEndedCount').textContent = String(endedContracts);
     $('#clientDashboardEndedDetail').textContent = endedContracts ? plural(endedContracts, 'contract') : 'No ended contracts';
-    $('#clientDashboardIncomeCard').hidden = !income;
+    const rated = clients.filter(item => isActiveContract(item) && clientDashboardMonthlyAmount(item) > 0).length;
+    $('#clientDashboardIncomeCard').hidden = false;
+    $('#clientDashboardIncomeCard p').textContent = !activeClients ? 'No active clients'
+      : rated ? 'Rates for ' + rated + ' of ' + plural(activeClients, 'active client') : 'No usable rates set';
     $('#clientDashboardIncome').textContent = income || '—';
-    $('#clientDashboardPanel .client-dashboard-stat-grid').classList.toggle('has-income', Boolean(income));
+    $('#clientDashboardPanel .client-dashboard-stat-grid').classList.add('has-income');
     renderClientDashboardTable(clients);
     renderClientDashboardTasks(clients);
     renderClientDashboardAttention(clients);
@@ -3336,9 +3345,9 @@
         && (!employment || item.employmentType === employment) && dateMatches && weekMatches;
     });
     const filtered = eligible.filter(item => matchesStatus(item, status));
-    $('#applicationListLabel').textContent = String(pipeline.length);
-    $('#applicationListLabel').setAttribute('aria-label', plural(pipeline.length, 'application') + ' total. Show breakdown by source');
-    const chips = [['', 'All'], ['Applied', 'Applied'], ['Interview', 'Interview'], ['Offer', 'Offer'], ['Not selected', 'Rejected']];
+    $('#applicationListLabel').textContent = filtered.length + ' of ' + pipeline.length;
+    $('#applicationListLabel').setAttribute('aria-label', filtered.length + ' shown of ' + pipeline.length + ' total. Show breakdown by source');
+    const chips = [['', 'All stages'], ['Applied', 'Applied'], ['Interview', 'Interview'], ['Offer', 'Offer'], ['Not selected', 'Rejected']];
     const chipGroup = $('#applicationStatusChips');
     if (!chipGroup.children.length) chipGroup.innerHTML = chips.map(([value, label]) =>
       `<button type="button" data-application-status-chip="${value}">${label} <span></span></button>`).join('');
@@ -3371,6 +3380,11 @@
       applicationDateSort && applicationDateSort !== 'all' ? ['week', `Week: ${$('#applicationWeekDate').textContent}`] : null
     ].filter(Boolean);
     $('#applicationFilterChips').innerHTML = filterChips.map(([key, label]) => `<button class="filter-chip" type="button" data-remove-application-filter="${key}">${escapeHtml(label)} <span aria-hidden="true">×</span><span class="sr-only">Remove filter</span></button>`).join('');
+    if (filtered.some(item => dateFilter ? dateKey(item.appliedDate) !== dateFilter : weekRangeFilter && !isInWeeklyRange(applicationAppliedDate(item), weekRangeFilter))) {
+      const note = document.createElement('small');
+      note.textContent = 'Includes in-progress applications outside these dates.';
+      $('#applicationFilterChips').append(note);
+    }
     $('#clearApplicationFilters').hidden = filterChips.length === 0 && status !== 'Applied';
     $$('[data-application-view]').forEach(button => {
       const selected = button.dataset.applicationView === applicationViewMode;
@@ -3695,16 +3709,17 @@
     if (!selectionActions.children.length) selectionActions.innerHTML = '<div class="email-bulk-actions" hidden><label class="email-select-all-control"><input type="checkbox" data-email-select-all aria-label="Select all visible emails" /><span>Select all</span></label><span class="email-selection-count" data-email-selection-count aria-live="polite">0 selected</span><button class="email-selection-cancel" type="button" data-email-selection-toggle>Cancel</button><button class="button button-danger email-bulk-delete" type="button" data-email-bulk-delete disabled><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Delete</button></div><button class="button button-secondary email-selection-trigger" type="button" data-email-selection-toggle><i class="fa-regular fa-square-check" aria-hidden="true"></i><span>Select emails</span></button>';
     if (!visibleEmails.length) {
       const hasFilters = Boolean(query || emailDateFilter || endDate || emailDateSort !== 'all');
+      const disconnected = !gmailAccessToken || gmailReconnectRequired;
       const title = emailViewFilter === 'sent'
         ? (hasFilters ? 'No sent emails found' : 'No sent emails yet')
         : hasFilters
-          ? 'No matching client emails'
-          : 'No emails received yet';
+          ? 'No matching emails'
+          : disconnected ? 'No saved emails' : 'No emails received yet';
       const copy = hasFilters
         ? 'Try another search term or date range.'
         : emailViewFilter === 'sent'
           ? 'Your saved sent messages will appear here.'
-          : 'Received messages from Gmail will appear here.';
+          : disconnected ? 'Connect Gmail to sync your inbox.' : 'Received messages from Gmail will appear here.';
       target.innerHTML = `<section class="${sectionClass}"><div class="email-empty"><i class="fa-regular fa-envelope" aria-hidden="true"></i><h3>${title}</h3><p>${copy}</p>${hasFilters ? '<button class="button button-secondary" type="button" data-inbox-clear-filters>Clear filters</button>' : ''}</div></section>`;
       updateEmailSelectionControls();
       return;
@@ -4639,16 +4654,13 @@
   }
 
   function updateWeekNavigationCounts() {
-    const applicationRange = applicationDateSort && applicationDateSort !== 'all' ? weekRange(Number(applicationDateSort)) : null;
     const emailRange = emailDateSort === 'all' ? null : weekRange(Number(emailDateSort));
     const relevantReceivedEmails = receivedEmails();
-    const applicationCount = !applicationDateSort || applicationDateSort === 'all'
-      ? pipelineApplications().length
-      : pipelineApplications().filter(item => isInWeeklyRange(applicationAppliedDate(item), applicationRange)).length;
+    const applicationCount = pipelineApplications().length;
     const emailCount = emailDateSort === 'all'
       ? relevantReceivedEmails.length
       : relevantReceivedEmails.filter(item => isInWeeklyRange(item.date, emailRange)).length;
-    renderNavCount('navApplicationCount', applicationCount, applicationRange ? 'applications in the selected week' : 'applications in the pipeline');
+    renderNavCount('navApplicationCount', applicationCount, 'applications in tracker, excluding clients');
     renderNavCount('navEmailCount', emailCount, emailRange ? 'received emails in the selected week' : 'received emails');
   }
 
@@ -4656,7 +4668,7 @@
     const hasUnfinishedApplications = (data.toApply || []).some(item => item.dueDate && item.dueDate <= today());
     const link = $('[data-view="to-apply"]');
     link.classList.toggle('to-apply-attention', hasUnfinishedApplications);
-    link.setAttribute('aria-label', hasUnfinishedApplications ? 'To Apply - action needed' : 'To Apply');
+    link.setAttribute('aria-label', hasUnfinishedApplications ? 'Application reminders - action needed' : 'Application reminders');
   }
 
   function renderCurrentView() {
@@ -4784,25 +4796,19 @@
     localStorage.setItem(ACTIVE_VIEW_KEY, view);
     activeView = view;
     updateInboxAttention();
-    if (view === 'applications') {
-      applicationDateSort = '0';
-      applicationDateFilter = '';
-      $('#applicationDateSort').value = '0';
-      $('#applicationDateFilter').value = '';
-      $('#statusFilter').value = 'Applied';
-    }
     if (view === 'hired') {
       showingHiredClientList = true;
       hiredEditingId = null;
     }
     // perf: render the requested view on entry while renderAll skips inactive pages.
     if (view !== 'inbox') renderCurrentView();
-    const labels = { dashboard: [activeDashboardTab === 'client' ? 'CLIENT WORKSPACE' : 'YOUR PIPELINE', activeDashboardTab === 'client' ? 'Client Dashboard' : 'Application Dashboard'], 'daily-task': ['', 'Daily Tasks'], applications: ['', 'Applications'], 'to-apply': ['APPLICATION PIPELINE', 'To Apply'], news: ['', 'News'], 'social-trends': ['', 'Social Trends'], hired: ['', 'Active Clients'], inbox: ['', 'Email'], documents: ['', 'Career Tools'], account: ['', 'Account'] };
+    const labels = { dashboard: [activeDashboardTab === 'client' ? 'CLIENT WORKSPACE' : 'YOUR PIPELINE', activeDashboardTab === 'client' ? 'Client Dashboard' : 'Application Dashboard'], 'daily-task': ['', 'Daily Tasks'], applications: ['', 'Applications'], 'to-apply': ['APPLICATION PIPELINE', 'Application reminders'], news: ['', 'Industry news'], 'social-trends': ['', 'Social Trends'], hired: ['', 'Clients'], inbox: ['', 'Email inbox'], documents: ['', 'Career Tools'], account: ['', 'Account'] };
     labels.wallet = ['', 'Wallet'];
     labels.subscriptions = ['', 'Account subscriptions'];
     labels['weekly-report'] = ['', 'Weekly report'];
     $('#pageEyebrow').textContent = labels[view][0];
     $('#pageTitle').textContent = labels[view][1];
+    updateWorkspaceTitle();
     $('#pageEyebrow').hidden = !labels[view][0];
     $('#pageTitle').hidden = isWeeklyReport;
     $('#hiredCountLabel').hidden = view !== 'hired' || !showingHiredClientList;
@@ -5870,7 +5876,7 @@
       <article class="work-link-item">
         <div class="work-link-copy"><strong>${escapeHtml(link.name || link.url)}</strong><a href="${escapeHtml(normalizeUrl(link.url))}" target="_blank" rel="noopener">${escapeHtml(link.url)}</a></div>
         <div class="work-link-actions"><button class="button button-secondary" type="button" data-work-link-edit="${escapeHtml(link.id)}">Edit</button><button class="icon-button" type="button" data-work-link-delete="${escapeHtml(link.id)}" aria-label="Delete ${escapeHtml(link.name || link.url)}" title="Delete softcopy link">×</button></div>
-      </article>`).join('') : '<div class="small-empty"><p class="doc-empty">No softcopy links yet. Add a shared document or tool link here.</p></div>';
+      </article>`).join('') : '<div class="small-empty"><p class="doc-empty">No saved links yet. Add a shared document or tool link here.</p></div>';
   }
 
   function resetWorkLinkForm() {
@@ -7156,9 +7162,9 @@
     });
     const groups = [
       { key: 'applications', label: 'Applications' },
-      { key: 'active-clients', label: 'Active Clients' },
+      { key: 'active-clients', label: 'Clients' },
       { key: 'daily-tasks', label: 'Daily Tasks' },
-      { key: 'to-apply', label: 'To Apply' },
+      { key: 'to-apply', label: 'Application reminders' },
       { key: 'finance', label: 'Finance' }
     ].map(group => ({
       label: group.label,
@@ -7170,7 +7176,7 @@
         applications: 'No application notifications right now.',
         'active-clients': 'No active client notifications right now.',
         'daily-tasks': 'No daily task notifications right now.',
-        'to-apply': 'No To Apply notifications right now.',
+        'to-apply': 'No application reminders right now.',
         finance: 'No finance notifications right now.',
         unread: 'You’re all caught up. No unread notifications.'
       };
@@ -7388,12 +7394,17 @@
     }
   }
 
+  function updateWorkspaceTitle(count = $('#tabFavicon')?.dataset.unreadCount) {
+    const page = $('#settingsModal')?.open ? 'Settings & account' : $('#pageTitle')?.textContent.trim();
+    const prefix = count && count !== '0' ? '(' + count + ') ' : '';
+    document.title = prefix + (page ? page + ' | ' : '') + 'Jeff VA';
+  }
+
   function updateTabNotification(unread) {
     const favicon = $('#tabFavicon');
     if (!favicon) return;
-    const baseTitle = 'Jeff VA';
     const count = unread > 9 ? '9+' : String(unread);
-    document.title = unread ? `(${count}) ${baseTitle}` : baseTitle;
+    updateWorkspaceTitle(count);
     if (favicon.dataset.unreadCount === count) return;
     favicon.dataset.unreadCount = count;
     const logoPath = '/images/tab.png';
@@ -8762,7 +8773,7 @@
       body: 'Hi {{senderName}},\n\nThis is your subscription reminder: {{subscriptionName}} expires {{expiryTiming}} ({{expiryDate}}).\n{{subscriptionAccountLine}}\n\nYou can review or update this subscription in Jeff VA.\n\nJeff VA'
     },
     'proceed-application': {
-      name: 'Proceed application',
+      name: 'Share contact details with hiring team',
       subject: 'Application for {{role}}',
       body: 'Dear Hiring Team,\n\nThank you for the opportunity to move forward with my application for the {{role}} position. I am sharing my contact details below for your reference.\n\nFull name: Jeffrey S. Almocera\nEmail: almocerajeffreys@gmail.com\nPhone: +63 975 683 4839\nWebsite: jeffdigi.com\n\nPlease let me know if you need any additional information. I look forward to hearing from you about the next steps.\n\nBest regards,\nJeffrey S. Almocera\nalmocerajeffreys@gmail.com | +63 975-683-4839'
     },
@@ -9825,7 +9836,7 @@
       if (contractEmailMode) {
         successMessage = 'Contract email sent successfully.';
       } else if (activatingClient) {
-        successMessage = 'Email sent successfully. Client moved to Active Clients.';
+        successMessage = 'Email sent successfully. Client moved to Clients.';
       } else if (updatingClient) {
         successMessage = 'Updated document email sent successfully.';
       }
@@ -11108,11 +11119,11 @@
     { id: 'dashboard', label: 'Dashboard', detail: 'Your overview', icon: 'fa-house' },
     { id: 'salary-calculator', label: 'Salary calculator', detail: 'Convert pay and money between currencies, including Philippine pesos', icon: 'fa-calculator' },
     { id: 'applications', label: 'Applications', detail: 'Search and manage your pipeline', icon: 'fa-file-lines' },
-    { id: 'inbox', label: 'Email', detail: 'Open your email workspace', icon: 'fa-envelope' },
+    { id: 'inbox', label: 'Email inbox', detail: 'Open your email workspace', icon: 'fa-envelope' },
     { id: 'daily-task', label: 'Daily Tasks', detail: 'Review today’s tasks', icon: 'fa-list-check' },
-    { id: 'to-apply', label: 'To Apply', detail: 'Review application reminders', icon: 'fa-clipboard-list' },
-    { id: 'hired', label: 'Active clients', detail: 'View your active client list', icon: 'fa-user-check' },
-    { id: 'documents', label: 'Tools', detail: 'Open your tools library', icon: 'fa-toolbox' },
+    { id: 'to-apply', label: 'Application reminders', detail: 'Review application reminders', icon: 'fa-clipboard-list' },
+    { id: 'hired', label: 'Clients', detail: 'View active and ended contracts', icon: 'fa-user-check' },
+    { id: 'documents', label: 'Career tools', detail: 'Open your tools library', icon: 'fa-toolbox' },
     { id: 'subscriptions', label: 'Account subscriptions', detail: 'Paid accounts, expiry dates and renewal decisions', icon: 'fa-arrows-rotate' },
     { id: 'wallet', label: 'Wallet', detail: 'Income, expenses, salary and account balances', icon: 'fa-wallet' },
     { id: 'weekly-report', label: 'Weekly report', detail: 'Review or export this week’s report', icon: 'fa-calendar-week' },
@@ -11289,6 +11300,7 @@
       });
       $('#pageEyebrow').textContent = activeDashboardTab === 'client' ? 'CLIENT WORKSPACE' : 'YOUR PIPELINE';
       $('#pageTitle').textContent = activeDashboardTab === 'client' ? 'Client Dashboard' : 'Application Dashboard';
+      updateWorkspaceTitle();
       maybeReviewApplicationProgress();
       return;
     }
@@ -11441,6 +11453,7 @@
   $('#toggleAccountUserId').addEventListener('click', () => setAccountIdVisibility(!accountIdVisible));
   $('#closeSettingsModal').addEventListener('click', () => $('#settingsModal').close());
   $('#settingsModal').addEventListener('close', () => {
+    updateWorkspaceTitle();
     setAccountIdVisibility(false);
     lockWorkspaceDataControls();
     const mobileMenu = $('#mobileMenu');
@@ -12639,6 +12652,8 @@
     overdueButton.classList.toggle('is-active', dailyTaskFilter === 'overdue');
     $('#dailyTaskProgressLabel').textContent = `${completedCount}/${dateTasks.length}`;
     const progress = $('#dailyTaskProgress');
+    progress.hidden = !dateTasks.length;
+    $('#dailyTaskProgressLabel').hidden = !dateTasks.length;
     progress.setAttribute('aria-valuemax', String(dateTasks.length || 1));
     progress.setAttribute('aria-valuetext', `${completedCount} of ${dateTasks.length} done`);
     progress.setAttribute('aria-valuenow', String(completedCount));
@@ -15022,8 +15037,8 @@
     if (retryTime) retryTime.textContent = attention ? new Date(retry.until).toLocaleString() : '';
     const usage = $('#emailAiUsage');
     if (usage) {
-      usage.textContent = `${emailAiDailyUsage().requests}/40`;
-      usage.title = '';
+      usage.textContent = `${emailAiDailyUsage().requests}/40 today`;
+      usage.title = 'Email AI checks used today. Resets at 8 AM Philippine time.';
       usage.ariaLabel = `${emailAiDailyUsage().requests} of 40 email checks today · Resets at 8 AM (Philippines)`;
     }
   }
@@ -17783,9 +17798,9 @@
     if (!$('#walletReportWeek').value) $('#walletReportWeek').value = today();
     $('#walletSummary').innerHTML = [
       ['balance', 'Total balance', 'All time', 'fa-wallet'],
-      ['income', 'Income', 'All time', 'fa-arrow-trend-up'],
+      ['income', 'Other income', 'All time', 'fa-arrow-trend-up'],
       ['salary', 'Salary', 'All time', 'fa-briefcase'],
-      ['payable', 'To pay', `Balance after: ${walletMoney(totals.available)}`, 'fa-calendar-check'],
+      ['payable', 'To pay', `After pending payments: ${walletMoney(totals.available)}`, 'fa-calendar-check'],
       ['expense', 'Expenses', 'All time', 'fa-arrow-trend-down']
     ].map(([key, label, detail, icon]) => `<article class="wallet-stat wallet-stat-${key}"><span><i class="fa-solid ${icon}" aria-hidden="true"></i> ${label}</span><strong>${walletMoney(totals[key])}</strong><small class="${key === 'payable' && totals.available < 0 ? 'wallet-negative' : ''}">${detail}</small></article>`).join('');
     renderWalletReport();
@@ -17970,6 +17985,8 @@
     return `${Math.round(minutes / 1440)}d ago`;
   };
   const newsDate = date => { const time = Date.parse(date || ''); return Number.isFinite(time) ? new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Publication date unavailable'; };
+  $('#openTrendTracker').addEventListener('click', () => showView('social-trends'));
+
   const renderGnewsUsage = usage => {
     const indicator = $('#gnewsUsage');
     if (!indicator || !usage) return;
@@ -18362,7 +18379,7 @@
       expired: 'M12 3 2 21h20L12 3z M12 9v5 M12 17v.1',
       completed: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4'
     };
-    summary.innerHTML = [['active', 'Active', states.filter(state => ['active', 'soon'].includes(state.key)).length],
+    summary.innerHTML = [['active', 'Active (includes expiring soon)', states.filter(state => ['active', 'soon'].includes(state.key)).length],
       ['soon', 'Expiring soon', states.filter(state => state.key === 'soon').length],
       ['expired', 'Expired', states.filter(state => state.key === 'expired').length],
       ['completed', 'Completed', states.filter(state => state.key === 'completed').length]]

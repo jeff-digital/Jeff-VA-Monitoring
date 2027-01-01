@@ -53,6 +53,8 @@
     return `${Math.round(minutes / 1440)}d ago`;
   };
   const newsDate = date => { const time = Date.parse(date || ''); return Number.isFinite(time) ? new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Publication date unavailable'; };
+  $('#openTrendTracker').addEventListener('click', () => showView('social-trends'));
+
   const renderGnewsUsage = usage => {
     const indicator = $('#gnewsUsage');
     if (!indicator || !usage) return;

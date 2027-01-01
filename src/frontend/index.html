@@ -89,8 +89,8 @@
           </div>
           <div class="nav-group">
             <p class="nav-group-label">CLIENT MANAGEMENT</p>
-            <a class="nav-link" href="/hired" data-view="hired" title="Active clients">
-              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span><span class="nav-label">Active clients</span>
+            <a class="nav-link" href="/hired" data-view="hired" title="Clients">
+              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span><span class="nav-label">Clients</span>
               <span class="nav-count" id="navHiredCount">0</span>
             </a>
           </div>
@@ -100,8 +100,8 @@
               <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-file-lines"></i></span><span class="nav-label">Applications</span>
               <span class="nav-count" id="navApplicationCount">0</span>
             </a>
-            <a class="nav-link" href="/to-apply" data-view="to-apply" title="To apply">
-              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-list"></i></span><span class="nav-label">To apply</span>
+            <a class="nav-link" href="/to-apply" data-view="to-apply" title="Application reminders">
+              <span class="nav-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-list"></i></span><span class="nav-label">Application reminders</span>
               <span class="nav-count" id="navToApplyCount">0</span>
             </a>
           </div>
@@ -203,14 +203,14 @@
                   <p>Within the next 30 days</p>
                 </article>
                 <article class="stat-card client-dashboard-kpi client-dashboard-kpi-ended">
-                  <div class="stat-label"><span class="stat-icon" aria-hidden="true"><i class="fa-solid fa-calendar-xmark"></i></span> Contract ended</div>
+                  <div class="stat-label"><span class="stat-icon" aria-hidden="true"><i class="fa-solid fa-calendar-xmark"></i></span> Ended contracts</div>
                   <strong id="clientDashboardEndedCount">0</strong>
                   <p id="clientDashboardEndedDetail">No ended contracts</p>
                 </article>
                 <article class="stat-card client-dashboard-kpi client-dashboard-kpi-income" id="clientDashboardIncomeCard" hidden>
-                  <div class="stat-label"><span class="stat-icon" aria-hidden="true"><i class="fa-solid fa-coins"></i></span> Monthly income</div>
+                  <div class="stat-label"><span class="stat-icon" aria-hidden="true"><i class="fa-solid fa-coins"></i></span> Estimated monthly billing</div>
                   <strong id="clientDashboardIncome">—</strong>
-                  <p>Estimated from saved client rates</p>
+                  <p>Based on active client rates</p>
                 </article>
               </section>
               <div class="client-dashboard-main-grid">
@@ -286,7 +286,7 @@
           <section class="stat-grid" aria-label="Pipeline summary">
             <article class="stat-card">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h6"/></svg>
-              <div class="stat-label">Applications</div>
+              <div class="stat-label">Applications in tracker</div>
               <strong id="totalApplications">0</strong>
               <p id="applicationsDetail">No applications tracked yet</p>
             </article>
@@ -324,7 +324,7 @@
             <article class="panel status-panel">
               <div class="panel-heading">
                 <div>
-                  <h2>Pipeline</h2>
+                  <h2>Outcomes including clients</h2>
                 </div>
               </div>
               <div class="status-donut-row">
@@ -381,7 +381,7 @@
 
         <!-- Weekly report page -->
         <section class="view weekly-report-page" id="weeklyReportView" data-view-panel="weekly-report" data-page="weekly-report" aria-labelledby="weeklyReportTitle">
-          <nav class="weekly-report-breadcrumb" aria-label="Breadcrumb"><a href="/dashboard" id="weeklyReportDashboardLink">Dashboard</a><span aria-hidden="true">/</span><span aria-current="page">Weekly report</span><button type="button" class="text-button" id="yearReviewWeekly">Year in Review</button></nav>
+          <nav class="weekly-report-breadcrumb" aria-label="Breadcrumb"><a href="/dashboard" id="weeklyReportDashboardLink">Dashboard</a><span aria-hidden="true">/</span><span aria-current="page">Reports</span><button type="button" class="text-button" id="yearReviewWeekly">Year in Review</button></nav>
           <header class="weekly-report-header">
             <div class="weekly-report-header-title">
               <h1 id="weeklyReportTitle" tabindex="-1">Weekly report</h1>
@@ -434,7 +434,7 @@
                 </div>
                 <div class="weekly-report-overview-grid">
                   <section class="weekly-report-card">
-                    <div class="weekly-report-section-heading"><h3>Pipeline outcomes</h3><span>Applications submitted this week</span></div>
+                    <div class="weekly-report-section-heading"><h3>Pipeline outcomes</h3><span>Includes submissions that became clients</span></div>
                     <div class="weekly-report-chart" id="weeklyReportChart" aria-label="Pipeline outcome counts"></div>
                   </section>
                   <section class="weekly-report-card">
@@ -594,7 +594,7 @@
         <section class="view news-view" id="newsView" data-view-panel="news" data-page="news">
           <section class="news-live-panel" aria-label="Published news">
             <div class="news-live-toolbar">
-              <div class="news-live-meta"><span id="newsUpdatedAt">Updates load when you open News</span><span class="news-usage" id="gnewsUsage" title="Requests tracked by this app">GNews usage -- / 100</span></div>
+              <div class="news-live-meta"><button type="button" class="text-button" id="openTrendTracker">Social trends</button><span id="newsUpdatedAt">Updates load when you open Industry news</span><span class="news-usage" id="gnewsUsage" title="Requests tracked by this app">GNews usage unavailable</span></div>
               <div class="news-live-controls">
                 <label class="search-field news-search"><span class="sr-only">Search articles</span><input id="newsSearch" type="search" maxlength="120" placeholder="Search articles" /></label>
                 <label class="news-category-select"><span class="sr-only">Topic</span><select id="newsCategory"><option value="all">Business &amp; AI news</option><option value="business-markets">Business: UK, AU, US &amp; Canada</option><option value="industry-outlook">Industry outlook by country</option><option value="va-philippines">VA Philippines</option><option value="remote-work">Remote work</option><option value="ai">Artificial intelligence</option><option value="chatgpt">ChatGPT updates</option><option value="claude">Claude updates</option><option value="ai-tools">AI tools</option><option value="virtual-assistants">Virtual assistants</option><option value="automation">Automation</option><option value="crm-business">CRM &amp; business tools</option><option value="web">Web development</option><option value="marketing">Digital marketing</option><option value="social-trends">Social media trends</option></select></label>
@@ -895,7 +895,7 @@
             </div>
             <div class="documents-tab-panel hidden" id="personalDocumentsPanel" data-documents-panel="documents">
               <div class="documents-subsection-head">
-                <div><p class="eyebrow">PERSONAL DOCUMENTS</p><h3>Saved documents</h3></div>
+                <div><p class="eyebrow">PERSONAL DOCUMENTS</p><h3>My documents</h3></div>
                 <label class="button button-secondary import-label" id="uploadDocumentButton" for="personalDocumentInput" hidden>Upload document</label>
               </div>
               <input id="personalDocumentInput" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
@@ -906,7 +906,7 @@
                 <div class="documents-subsection-head">
                   <div>
                     <p class="eyebrow">SOFTCOPY LINKS</p>
-                    <h3>Google Docs, Sheets, and other softcopy links</h3>
+                    <h3>Saved links</h3>
                   </div>
                   <button class="button button-secondary" type="button" id="addWorkLinkButton">Add softcopy link</button>
                 </div>
@@ -2163,6 +2163,6 @@
     <script src="/js/invoice-engine.js?v=billing-2"></script>
     <script src="/js/invoice-payment-brands.js?v=20261111-terms-below-payment"></script>
     <script src="/js/invoice-pdf.js?v=billing-2"></script>
-    <script src="/js/app.js?v=client-clocks-1"></script>
+    <script src="/js/app.js?v=workspace-labels-1"></script>
   </body>
 </html>

@@ -302,8 +302,8 @@
     if (retryTime) retryTime.textContent = attention ? new Date(retry.until).toLocaleString() : '';
     const usage = $('#emailAiUsage');
     if (usage) {
-      usage.textContent = `${emailAiDailyUsage().requests}/40`;
-      usage.title = '';
+      usage.textContent = `${emailAiDailyUsage().requests}/40 today`;
+      usage.title = 'Email AI checks used today. Resets at 8 AM Philippine time.';
       usage.ariaLabel = `${emailAiDailyUsage().requests} of 40 email checks today · Resets at 8 AM (Philippines)`;
     }
   }

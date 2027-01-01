@@ -9,16 +9,13 @@
   }
 
   function updateWeekNavigationCounts() {
-    const applicationRange = applicationDateSort && applicationDateSort !== 'all' ? weekRange(Number(applicationDateSort)) : null;
     const emailRange = emailDateSort === 'all' ? null : weekRange(Number(emailDateSort));
     const relevantReceivedEmails = receivedEmails();
-    const applicationCount = !applicationDateSort || applicationDateSort === 'all'
-      ? pipelineApplications().length
-      : pipelineApplications().filter(item => isInWeeklyRange(applicationAppliedDate(item), applicationRange)).length;
+    const applicationCount = pipelineApplications().length;
     const emailCount = emailDateSort === 'all'
       ? relevantReceivedEmails.length
       : relevantReceivedEmails.filter(item => isInWeeklyRange(item.date, emailRange)).length;
-    renderNavCount('navApplicationCount', applicationCount, applicationRange ? 'applications in the selected week' : 'applications in the pipeline');
+    renderNavCount('navApplicationCount', applicationCount, 'applications in tracker, excluding clients');
     renderNavCount('navEmailCount', emailCount, emailRange ? 'received emails in the selected week' : 'received emails');
   }
 
@@ -26,7 +23,7 @@
     const hasUnfinishedApplications = (data.toApply || []).some(item => item.dueDate && item.dueDate <= today());
     const link = $('[data-view="to-apply"]');
     link.classList.toggle('to-apply-attention', hasUnfinishedApplications);
-    link.setAttribute('aria-label', hasUnfinishedApplications ? 'To Apply - action needed' : 'To Apply');
+    link.setAttribute('aria-label', hasUnfinishedApplications ? 'Application reminders - action needed' : 'Application reminders');
   }
 
   function renderCurrentView() {
@@ -154,25 +151,19 @@
     localStorage.setItem(ACTIVE_VIEW_KEY, view);
     activeView = view;
     updateInboxAttention();
-    if (view === 'applications') {
-      applicationDateSort = '0';
-      applicationDateFilter = '';
-      $('#applicationDateSort').value = '0';
-      $('#applicationDateFilter').value = '';
-      $('#statusFilter').value = 'Applied';
-    }
     if (view === 'hired') {
       showingHiredClientList = true;
       hiredEditingId = null;
     }
     // perf: render the requested view on entry while renderAll skips inactive pages.
     if (view !== 'inbox') renderCurrentView();
-    const labels = { dashboard: [activeDashboardTab === 'client' ? 'CLIENT WORKSPACE' : 'YOUR PIPELINE', activeDashboardTab === 'client' ? 'Client Dashboard' : 'Application Dashboard'], 'daily-task': ['', 'Daily Tasks'], applications: ['', 'Applications'], 'to-apply': ['APPLICATION PIPELINE', 'To Apply'], news: ['', 'News'], 'social-trends': ['', 'Social Trends'], hired: ['', 'Active Clients'], inbox: ['', 'Email'], documents: ['', 'Career Tools'], account: ['', 'Account'] };
+    const labels = { dashboard: [activeDashboardTab === 'client' ? 'CLIENT WORKSPACE' : 'YOUR PIPELINE', activeDashboardTab === 'client' ? 'Client Dashboard' : 'Application Dashboard'], 'daily-task': ['', 'Daily Tasks'], applications: ['', 'Applications'], 'to-apply': ['APPLICATION PIPELINE', 'Application reminders'], news: ['', 'Industry news'], 'social-trends': ['', 'Social Trends'], hired: ['', 'Clients'], inbox: ['', 'Email inbox'], documents: ['', 'Career Tools'], account: ['', 'Account'] };
     labels.wallet = ['', 'Wallet'];
     labels.subscriptions = ['', 'Account subscriptions'];
     labels['weekly-report'] = ['', 'Weekly report'];
     $('#pageEyebrow').textContent = labels[view][0];
     $('#pageTitle').textContent = labels[view][1];
+    updateWorkspaceTitle();
     $('#pageEyebrow').hidden = !labels[view][0];
     $('#pageTitle').hidden = isWeeklyReport;
     $('#hiredCountLabel').hidden = view !== 'hired' || !showingHiredClientList;

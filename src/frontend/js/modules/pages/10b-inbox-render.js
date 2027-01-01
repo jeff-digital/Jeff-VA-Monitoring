@@ -98,16 +98,17 @@
     if (!selectionActions.children.length) selectionActions.innerHTML = '<div class="email-bulk-actions" hidden><label class="email-select-all-control"><input type="checkbox" data-email-select-all aria-label="Select all visible emails" /><span>Select all</span></label><span class="email-selection-count" data-email-selection-count aria-live="polite">0 selected</span><button class="email-selection-cancel" type="button" data-email-selection-toggle>Cancel</button><button class="button button-danger email-bulk-delete" type="button" data-email-bulk-delete disabled><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Delete</button></div><button class="button button-secondary email-selection-trigger" type="button" data-email-selection-toggle><i class="fa-regular fa-square-check" aria-hidden="true"></i><span>Select emails</span></button>';
     if (!visibleEmails.length) {
       const hasFilters = Boolean(query || emailDateFilter || endDate || emailDateSort !== 'all');
+      const disconnected = !gmailAccessToken || gmailReconnectRequired;
       const title = emailViewFilter === 'sent'
         ? (hasFilters ? 'No sent emails found' : 'No sent emails yet')
         : hasFilters
-          ? 'No matching client emails'
-          : 'No emails received yet';
+          ? 'No matching emails'
+          : disconnected ? 'No saved emails' : 'No emails received yet';
       const copy = hasFilters
         ? 'Try another search term or date range.'
         : emailViewFilter === 'sent'
           ? 'Your saved sent messages will appear here.'
-          : 'Received messages from Gmail will appear here.';
+          : disconnected ? 'Connect Gmail to sync your inbox.' : 'Received messages from Gmail will appear here.';
       target.innerHTML = `<section class="${sectionClass}"><div class="email-empty"><i class="fa-regular fa-envelope" aria-hidden="true"></i><h3>${title}</h3><p>${copy}</p>${hasFilters ? '<button class="button button-secondary" type="button" data-inbox-clear-filters>Clear filters</button>' : ''}</div></section>`;
       updateEmailSelectionControls();
       return;

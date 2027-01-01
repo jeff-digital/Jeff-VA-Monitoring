@@ -44,7 +44,7 @@
       expired: 'M12 3 2 21h20L12 3z M12 9v5 M12 17v.1',
       completed: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4'
     };
-    summary.innerHTML = [['active', 'Active', states.filter(state => ['active', 'soon'].includes(state.key)).length],
+    summary.innerHTML = [['active', 'Active (includes expiring soon)', states.filter(state => ['active', 'soon'].includes(state.key)).length],
       ['soon', 'Expiring soon', states.filter(state => state.key === 'soon').length],
       ['expired', 'Expired', states.filter(state => state.key === 'expired').length],
       ['completed', 'Completed', states.filter(state => state.key === 'completed').length]]

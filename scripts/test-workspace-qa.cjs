@@ -68,9 +68,9 @@ const routes = {
     async function check(name, action) {
       try { await action(); } catch (error) { failures.push(`${name}: ${error.message.split('\n')[0]}`); }
     }
+    // Annual review has its own tests and otherwise blocks workspace controls.
+    await page.addInitScript(() => localStorage.setItem('jeff-va-review:qa-owner:2025', String(Date.now() + 86400000)));
     if (process.argv.includes('--tablet-settings')) {
-      // The annual review is a blocking dialog with its own dedicated tests.
-      await page.addInitScript(() => localStorage.setItem('jeff-va-review:qa-owner:2025', String(Date.now() + 86400000)));
       const trigger = page.locator('#utilityMenuButton');
       const settings = page.locator('#settingsButton');
       const dialog = page.locator('#settingsModal');
@@ -185,6 +185,8 @@ const routes = {
       assert.equal(await page.locator('#applicationDashboardTab').getAttribute('aria-selected'), 'true');
       await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
       await page.waitForFunction(() => getComputedStyle(document.body).colorScheme === 'dark');
+      await page.evaluate(() => Promise.all(document.querySelector('#applicationDashboardPanel').getAnimations({ subtree: true })
+        .filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {}))));
       const contrast = await page.evaluate(() => {
         function luminance(rgb) {
           return rgb.match(/\d+/g).slice(0, 3).reduce((sum, channel, i) => {
@@ -231,6 +233,24 @@ const routes = {
       assert.equal(await page.locator('#weeklyReportStatus').textContent(), 'In progress');
       await page.locator('#previousWeeklyReport').click();
       assert.equal(await page.locator('#weeklyReportStatus').textContent(), 'Final');
+    });
+    await check('Workspace labels and application filters', async () => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await go('applications');
+      assert.equal(await page.locator('#statusFilter').inputValue(), '');
+      assert.equal(await page.locator('#applicationDateSort').inputValue(), 'all');
+      await page.locator('[data-application-status-chip="Interview"]').click();
+      assert.equal(await page.locator('#applicationListLabel').textContent(), '0 of 1');
+      await page.locator('#mainSidebar [data-view="inbox"]').click();
+      await page.getByText('No saved emails', { exact: true }).waitFor();
+      assert.match(await page.title(), /Email inbox \| Jeff VA/);
+      await page.locator('#mainSidebar [data-view="applications"]').click();
+      assert.equal(await page.locator('#statusFilter').inputValue(), 'Interview');
+      await page.locator('#clearApplicationFilters').click();
+      assert.equal(await page.locator('#applicationListLabel').textContent(), '1 of 1');
+      await go('news');
+      await page.locator('#openTrendTracker').click();
+      assert.match(await page.title(), /Social Trends \| Jeff VA/);
     });
     await check('Applications search', async () => {
       await go('applications');
@@ -318,6 +338,8 @@ const routes = {
       await go('dashboard');
       await page.locator('#utilityMenuButton').click();
       await page.locator('#settingsButton').click();
+      assert.match(await page.title(), /Settings & account/);
+      assert.equal(await page.locator('#accountSignInProvider').textContent(), 'Email and password');
       for (const section of await page.locator('[data-settings-section]').all()) {
         await section.click();
         assert.equal(await section.getAttribute('aria-pressed'), 'true');

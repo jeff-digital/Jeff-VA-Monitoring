@@ -174,9 +174,9 @@
     if (!$('#walletReportWeek').value) $('#walletReportWeek').value = today();
     $('#walletSummary').innerHTML = [
       ['balance', 'Total balance', 'All time', 'fa-wallet'],
-      ['income', 'Income', 'All time', 'fa-arrow-trend-up'],
+      ['income', 'Other income', 'All time', 'fa-arrow-trend-up'],
       ['salary', 'Salary', 'All time', 'fa-briefcase'],
-      ['payable', 'To pay', `Balance after: ${walletMoney(totals.available)}`, 'fa-calendar-check'],
+      ['payable', 'To pay', `After pending payments: ${walletMoney(totals.available)}`, 'fa-calendar-check'],
       ['expense', 'Expenses', 'All time', 'fa-arrow-trend-down']
     ].map(([key, label, detail, icon]) => `<article class="wallet-stat wallet-stat-${key}"><span><i class="fa-solid ${icon}" aria-hidden="true"></i> ${label}</span><strong>${walletMoney(totals[key])}</strong><small class="${key === 'payable' && totals.available < 0 ? 'wallet-negative' : ''}">${detail}</small></article>`).join('');
     renderWalletReport();

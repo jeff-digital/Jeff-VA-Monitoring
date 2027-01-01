@@ -276,9 +276,9 @@
     });
     const groups = [
       { key: 'applications', label: 'Applications' },
-      { key: 'active-clients', label: 'Active Clients' },
+      { key: 'active-clients', label: 'Clients' },
       { key: 'daily-tasks', label: 'Daily Tasks' },
-      { key: 'to-apply', label: 'To Apply' },
+      { key: 'to-apply', label: 'Application reminders' },
       { key: 'finance', label: 'Finance' }
     ].map(group => ({
       label: group.label,
@@ -290,7 +290,7 @@
         applications: 'No application notifications right now.',
         'active-clients': 'No active client notifications right now.',
         'daily-tasks': 'No daily task notifications right now.',
-        'to-apply': 'No To Apply notifications right now.',
+        'to-apply': 'No application reminders right now.',
         finance: 'No finance notifications right now.',
         unread: 'You’re all caught up. No unread notifications.'
       };
@@ -508,12 +508,17 @@
     }
   }
 
+  function updateWorkspaceTitle(count = $('#tabFavicon')?.dataset.unreadCount) {
+    const page = $('#settingsModal')?.open ? 'Settings & account' : $('#pageTitle')?.textContent.trim();
+    const prefix = count && count !== '0' ? '(' + count + ') ' : '';
+    document.title = prefix + (page ? page + ' | ' : '') + 'Jeff VA';
+  }
+
   function updateTabNotification(unread) {
     const favicon = $('#tabFavicon');
     if (!favicon) return;
-    const baseTitle = 'Jeff VA';
     const count = unread > 9 ? '9+' : String(unread);
-    document.title = unread ? `(${count}) ${baseTitle}` : baseTitle;
+    updateWorkspaceTitle(count);
     if (favicon.dataset.unreadCount === count) return;
     favicon.dataset.unreadCount = count;
     const logoPath = '/images/tab.png';

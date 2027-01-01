@@ -239,6 +239,8 @@
     overdueButton.classList.toggle('is-active', dailyTaskFilter === 'overdue');
     $('#dailyTaskProgressLabel').textContent = `${completedCount}/${dateTasks.length}`;
     const progress = $('#dailyTaskProgress');
+    progress.hidden = !dateTasks.length;
+    $('#dailyTaskProgressLabel').hidden = !dateTasks.length;
     progress.setAttribute('aria-valuemax', String(dateTasks.length || 1));
     progress.setAttribute('aria-valuetext', `${completedCount} of ${dateTasks.length} done`);
     progress.setAttribute('aria-valuenow', String(completedCount));
